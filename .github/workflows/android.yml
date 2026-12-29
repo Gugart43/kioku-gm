@@ -22,7 +22,8 @@
 #   KIOKU_KEYSTORE_PASSWORD  store password
 #   KIOKU_KEY_ALIAS          key alias
 #   KIOKU_KEY_PASSWORD       key password (if different from the store password)
-# Without them the APK is signed with a throwaway debug key.
+# A57 uses only KIOKU_A57_* secrets. See docs/a57-signing.md.
+# An unconfigured non-release can use a temporary debug key.
 name: Android APK
 
 on:
@@ -151,6 +152,10 @@ jobs:
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK_VERSION" > /dev/null
           echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
+      - name: Test signing with disposable keys
+        if: matrix.flavor == 'a57'
+        run: bash tools/test_sign_ci.sh
+
       - name: Cache Qt and Python
         uses: actions/cache@v4
         with:
@@ -192,39 +197,43 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Signing key
-        if: matrix.flavor != 'a57'
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-          KEYSTORE_BASE64: ${{ secrets.KIOKU_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KIOKU_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KIOKU_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KIOKU_KEY_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            if [ -n "$TAG" ]; then
-              echo "::error::KIOKU_KEYSTORE_BASE64 is required for release builds ($TAG)."
-              exit 1
-            fi
-            echo "::warning::No KIOKU_KEYSTORE_BASE64 secret; the APK is signed with a debug key."
-            exit 0
-          fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kioku.jks"
-          {
-            echo "KIOKU_KEYSTORE=$RUNNER_TEMP/kioku.jks"
-            echo "KIOKU_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
-            echo "KIOKU_KEY_ALIAS=$KEY_ALIAS"
-            echo "KIOKU_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
-          } >> "$GITHUB_ENV"
-
       - name: Build
         env:
+          KIOKU_CI_UNSIGNED: "1"
           KIOKU_VERSION: ${{ steps.version.outputs.version }}
         run: |
           # versionCode: must grow with every release, or Android refuses the
           # update. Hours since 1970: run numbers don't work, as release.yml's
           # and this workflow's are counted apart.
           KIOKU_BUILD=$(( $(date +%s) / 3600 )) tools/build.sh
+
+      - name: Sign regular or RWKV APK
+        if: matrix.flavor != 'a57'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          KIOKU_VERSION: ${{ steps.version.outputs.version }}
+          KEYSTORE_BASE64: ${{ secrets.KIOKU_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KIOKU_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KIOKU_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KIOKU_KEY_PASSWORD }}
+        run: bash tools/sign_ci.sh "build/$BUILT-$KIOKU_VERSION-unsigned.apk" "build/$BUILT-$KIOKU_VERSION.apk"
+
+      - name: Sign isolated A57 APK
+        if: matrix.flavor == 'a57'
+        env:
+          REQUIRE_SIGNING: ${{ vars.KIOKU_A57_REQUIRE_SIGNING }}
+          TAG: ${{ steps.version.outputs.tag }}
+          KIOKU_VERSION: ${{ steps.version.outputs.version }}
+          KEYSTORE_BASE64: ${{ secrets.KIOKU_A57_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KIOKU_A57_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KIOKU_A57_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KIOKU_A57_KEY_PASSWORD }}
+        run: bash tools/sign_ci.sh "build/$BUILT-$KIOKU_VERSION-unsigned.apk" "build/$BUILT-$KIOKU_VERSION.apk"
+
+      - name: Package verified APK
+        env:
+          KIOKU_VERSION: ${{ steps.version.outputs.version }}
+        run: |
           mkdir -p dist
           cp "build/$BUILT-$KIOKU_VERSION.apk" "dist/$NAME-$KIOKU_VERSION-arm64.apk"
           (cd dist && sha256sum ./*.apk > "$SUMS")

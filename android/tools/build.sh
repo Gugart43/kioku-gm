@@ -90,6 +90,12 @@ cmake --build "$BUILD" --target apk > "$ROOT/build/build.log" 2>&1 || {
     exit 1
 }
 APK=$(find "$BUILD/android-build" -name '*.apk' -newer "$ROOT/build/cmake.log" | head -1)
+# CI signs in a separate step, with credentials scoped to that step.
+if [ "${KIOKU_CI_UNSIGNED:-}" = 1 ]; then
+    test -s "$APK"
+    cp "$APK" "$ROOT/build/$APK_NAME-$VERSION-unsigned.apk"
+    exit 0
+fi
 # Gradle's release APK is unsigned: sign it with KIOKU_KEYSTORE (release key,
 # see .github/workflows/android.yml) or the debug key
 KEYSTORE=${KIOKU_KEYSTORE:-$HOME/.android/debug.keystore}
