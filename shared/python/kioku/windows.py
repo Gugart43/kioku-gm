@@ -394,7 +394,12 @@ def _scroll_pages(tabs: QTabWidget) -> None:
     blocker = QSignalBlocker(tabs)
     for i in range(tabs.count()):
         page = tabs.widget(i)
-        if isinstance(page, QAbstractScrollArea) or page.objectName() == SCROLL_PAGE:
+        if (
+            page is None
+            or isinstance(page, QAbstractScrollArea)
+            or page.objectName() == SCROLL_PAGE
+            or _has_web_view(page)
+        ):
             continue
         scroll = QScrollArea()
         scroll.setObjectName(SCROLL_PAGE)
@@ -513,7 +518,7 @@ def closes_keyboard(w: QWidget) -> bool:
     return bar is not None and not bar.isHidden() and _keyboard_closer() is not None
 
 
-def _keyboard_rect() -> QRectF | None:
+def _keyboard_rect(w: QWidget | None = None) -> QRectF | None:
     """The on-screen keyboard in screen coordinates, None while hidden. On
     iOS from UIKit (kioku_platform.keyboard_frame): Qt's rectangle stays
     empty while a page's field has the keyboard."""
@@ -524,22 +529,28 @@ def _keyboard_rect() -> QRectF | None:
     kbd = im.keyboardRectangle() if im is not None and im.isVisible() else None
     if kbd is None or kbd.isEmpty():
         return None
-    screen = QGuiApplication.primaryScreen()
+    screen = (w.screen() if w is not None else None) or QGuiApplication.primaryScreen()
     if sys.platform == "android" and screen is not None:
-        # Android reports it in device pixels
-        ratio = screen.devicePixelRatio()
+        # Android reports it in device pixels; always divide by the screen's DPR
+        ratio = screen.devicePixelRatio() or 1.0
         kbd = QRectF(kbd.topLeft() / ratio, kbd.size() / ratio)
     return kbd
 
 
-def _above_keyboard(avail: QRect) -> QRect:
+def _above_keyboard(avail: QRect, w: QWidget | None = None) -> QRect:
     """The part of the screen the on-screen keyboard leaves free."""
-    kbd = _keyboard_rect()
+    kbd = _keyboard_rect(w)
     if kbd is None or kbd.isEmpty():
         return avail
     top = int(kbd.top())
-    # a floating keyboard covers only part of the width; leave cards alone
-    if kbd.width() >= avail.width() * 0.9 and avail.top() < top < avail.bottom():
+    full_width = kbd.width() >= avail.width() * 0.9
+    # Samsung One UI one-handed keyboard is ~70-80% wide and docked to avail.bottom()
+    one_handed_docked = (
+        sys.platform == "android"
+        and kbd.width() >= avail.width() * 0.55
+        and kbd.bottom() >= avail.bottom() - 24
+    )
+    if (full_width or one_handed_docked) and avail.top() < top < avail.bottom():
         return QRect(avail.x(), avail.y(), avail.width(), top - avail.y())
     return avail
 
@@ -564,7 +575,7 @@ def keyboard_overlap(w: QWidget) -> int:
     elif sys.platform != "android":
         return 0
     avail = _available()
-    free = _above_keyboard(avail)
+    free = _above_keyboard(avail, w)
     if free == avail:
         return 0
     return max(0, min(w.geometry().bottom(), avail.bottom()) - free.bottom())
@@ -635,11 +646,13 @@ def _message_box_limit(screen: int) -> int:
 
 
 def _center(w: QWidget, size: QSize, avail: QRect) -> None:
-    area = _above_keyboard(avail)
+    area = _above_keyboard(avail, w)
     y = area.y() + (area.height() - size.height()) // 2
+    top_limit = avail.y() + CARD_MARGIN
+    clamped_y = max(top_limit, y) if size.height() <= area.height() else max(top_limit, area.bottom() - size.height())
     w.setGeometry(
         avail.x() + (avail.width() - size.width()) // 2,
-        max(avail.y() + CARD_MARGIN, y) if size.height() <= area.height() else area.bottom() - size.height(),
+        clamped_y,
         size.width(),
         size.height(),
     )
@@ -658,6 +671,26 @@ def _is_web_view(w: QObject) -> bool:
     if known is None:
         known = _web_view_types[kind] = any(c.__name__ == "QWebEngineView" for c in kind.__mro__)
     return known
+
+
+def _has_web_view(w: QWidget) -> bool:
+    """True if w itself or any descendant is a native WebView (must not be wrapped in QScrollArea)."""
+    return _is_web_view(w) or any(_is_web_view(c) for c in w.findChildren(QWidget))
+
+
+def _ensure_focus_visible(w: QWidget) -> None:
+    """Scroll any enclosing QScrollArea so the focused input stays above the IME."""
+    if sip.isdeleted(w) or not w.isVisible():
+        return
+    focused = QApplication.focusWidget()
+    if focused is None or sip.isdeleted(focused) or focused.window() is not w:
+        return
+    parent = focused.parentWidget()
+    while parent is not None and parent is not w:
+        if isinstance(parent, QScrollArea) and not isinstance(parent, TabStrip):
+            parent.ensureWidgetVisible(focused, 16, 24)
+            return
+        parent = parent.parentWidget()
 
 
 def safe_area(w: QWidget) -> QMargins:
@@ -770,15 +803,15 @@ class WindowManager(QObject):
         # after this long; the keyboard reports itself well before
         self._confirm = QTimer(self)
         self._confirm.setSingleShot(True)
-        self._confirm.setInterval(1000)
+        self._confirm.setInterval(250)
         self._confirm.timeout.connect(self._confirm_shrink)
+        self._kbd_pending = False
         im = QGuiApplication.inputMethod()
         if im is not None:
             # keep cards with a text field (the AnkiWeb login) above it, and
-            # windows' contents (the Add window's buttons)
+            # windows' contents (the Add window's buttons), coalesced for 120Hz IME frames
             for changed in (im.keyboardRectangleChanged, im.visibleChanged):
-                changed.connect(self._recenter_cards)
-                changed.connect(self._relayout_windows)
+                changed.connect(self._schedule_keyboard)
         if sys.platform == "ios":
             import kioku_platform
 
@@ -941,6 +974,8 @@ class WindowManager(QObject):
         if titled:
             bar.place(safe)
             bar.show_keyboard_button(keyboard_overlap(w) > 0 and closes_keyboard(w))
+        if kbd > 0:
+            QTimer.singleShot(0, lambda w=w: _ensure_focus_visible(w))
         if edge or w.property(SAFE_AREA_HOOKED):
             # zeros once it is no longer edge to edge
             _publish_safe_area(w)
@@ -952,6 +987,15 @@ class WindowManager(QObject):
         the window once more, which reports the safe area again: an endless
         recursion that crashed Kioku (stack overflow, TestFlight 0.2.12)."""
         QTimer.singleShot(0, lambda: None if sip.isdeleted(w) else self._layout(w))
+
+    def _schedule_keyboard(self, *_args: Any) -> None:
+        if not self._kbd_pending:
+            self._kbd_pending = True
+            QTimer.singleShot(0, self._flush_keyboard)
+
+    def _flush_keyboard(self) -> None:
+        self._kbd_pending = False
+        self._keyboard_changed()
 
     def _keyboard_changed(self) -> None:
         self._recenter_cards()
@@ -978,7 +1022,9 @@ class WindowManager(QObject):
         label = box.findChild(QLabel, "qt_msgbox_label")
         if label is not None:
             extra = box.width() - label.width()
-            limit = _message_box_limit(box.screen().availableGeometry().width())
+            screen = box.screen()
+            screen_width = screen.availableGeometry().width() if screen is not None else avail.width()
+            limit = _message_box_limit(screen_width)
             width = min(avail.width() - 2 * CARD_MARGIN, limit)
             label.setMinimumWidth(max(0, width - extra))
             box.setText(box.text())  # makes QMessageBox recompute its size
@@ -995,8 +1041,8 @@ class WindowManager(QObject):
         global _rest
         if _keyboard_shrunk(avail):
             # the keyboard opening (Android before 15): windows keep their
-            # size; check later in case it was something else
-            if not _keyboard_visible():
+            # size; check shortly in case it was Split-Screen / multi-window
+            if not _keyboard_visible() and _keyboard_rect() is None:
                 self._confirm.start()
             return
         self._confirm.stop()
@@ -1006,7 +1052,7 @@ class WindowManager(QObject):
     def _confirm_shrink(self) -> None:
         global _rest
         avail = _screen_available()
-        if _keyboard_shrunk(avail) and not _keyboard_visible():
+        if _keyboard_shrunk(avail) and not _keyboard_visible() and _keyboard_rect() is None:
             _rest = avail
             self._refit_all()
 

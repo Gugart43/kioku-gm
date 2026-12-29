@@ -144,7 +144,7 @@ def _get_save_file(parent, title, dir_description, key, ext, fname=""):  # type:
     from aqt.utils import askUser, tr
 
     name = fname or f"export{ext}"
-    if not name.lower().endswith(ext):
+    if not name.lower().endswith(ext.lower()):
         name += ext
     path = kioku_platform.save_path(name)
     if os.path.exists(path) and not askUser(
@@ -162,15 +162,19 @@ def _tooltip(msg, period=3000, parent=None, x_offset=0, y_offset=100):  # type: 
 
 def _fit_tooltip(label) -> None:  # type: ignore[no-untyped-def]
     """Full width up to the screen's, wrapped beyond it, kept on the screen."""
-    if label is None or label.screen() is None:
+    from aqt.qt import sip
+
+    if label is None or sip.isdeleted(label) or label.screen() is None:
         return
     screen = label.screen().availableGeometry()
     width = min(label.sizeHint().width(), screen.width() - 16)
     if width < label.sizeHint().width():
         label.setWordWrap(True)
-    label.resize(width, label.heightForWidth(width) if label.wordWrap() else label.sizeHint().height())
-    x = min(max(label.x(), screen.left() + 8), screen.left() + screen.width() - 8 - width)
-    label.move(x, label.y())
+    height = label.heightForWidth(width) if label.wordWrap() else label.sizeHint().height()
+    label.resize(width, height)
+    x = min(max(label.x(), screen.left() + 8), max(screen.left() + 8, screen.left() + screen.width() - 8 - width))
+    y = min(max(label.y(), screen.top() + 8), max(screen.top() + 8, screen.top() + screen.height() - 8 - height))
+    label.move(x, y)
 
 
 def _patch_app() -> None:
@@ -534,8 +538,11 @@ def _patch_browser_columns() -> None:
     def setup(browser) -> None:  # type: ignore[no-untyped-def]
         table = browser.table
         model = table._model
+        import sys
+
         menu = browser.form.menuqt_accel_view.addMenu("Columns")
-        menu.setToolTipsVisible(True)
+        if sys.platform != "android":
+            menu.setToolTipsVisible(True)
         actions: dict[str, QAction] = {}
 
         def toggle(key: str, action: QAction) -> None:

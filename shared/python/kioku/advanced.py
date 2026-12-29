@@ -143,6 +143,86 @@ def apply_background(mw) -> None:  # type: ignore[no-untyped-def]
             logger.exception("keep running in the background")
 
 
+def _save_global_meta(pm: Any) -> None:
+    """Persist pm.meta to the _global row (ProfileManager has no pm.save())."""
+    if pm.meta is None:
+        pm.meta = {}
+    pm.db.execute("update profiles set data = ? where name = ?", pm._pickle(pm.meta), "_global")
+    pm.db.commit()
+
+
+# --- Display & Ergonomics (Galaxy A57 5G / phone ergonomics) -----------------
+
+DISPLAY_BOTTOM_OFFSET_KEY = "kioku_bottom_thumb_offset_dp"
+DISPLAY_EDGE_MARGIN_KEY = "kioku_edge_gesture_margin_dp"
+DISPLAY_AMOLED_KEY = "kioku_amoled_true_black"
+DISPLAY_ANSWER_PRESET_KEY = "kioku_answer_bar_preset"
+
+ANSWER_PRESET_LABELS = {
+    "compact": "Compact",
+    "comfortable": "Comfortable",
+    "tall": "Tall",
+}
+
+
+def display_settings(meta: dict | None) -> dict[str, Any]:
+    m = meta or {}
+    preset = m.get(DISPLAY_ANSWER_PRESET_KEY, "comfortable")
+    if preset not in ANSWER_PRESET_LABELS:
+        preset = "comfortable"
+    return {
+        DISPLAY_BOTTOM_OFFSET_KEY: max(0, min(96, int(m.get(DISPLAY_BOTTOM_OFFSET_KEY, 0)))),
+        DISPLAY_EDGE_MARGIN_KEY: max(0, min(48, int(m.get(DISPLAY_EDGE_MARGIN_KEY, 32)))),
+        DISPLAY_AMOLED_KEY: bool(m.get(DISPLAY_AMOLED_KEY, False)),
+        DISPLAY_ANSWER_PRESET_KEY: preset,
+    }
+
+
+def _error_color(widget: Any) -> str:
+    """Theme-aware error text color (dark vs light palette)."""
+    try:
+        lightness = widget.palette().window().color().lightness()
+        return "#ff6b6b" if lightness < 128 else "#c62828"
+    except Exception:
+        return "#c62828"
+
+
+def _attach_responsive_row(parent: Any, layout: Any, narrow_px: int = 380, hysteresis_px: int = 20) -> None:
+    """Switch a QBoxLayout between horizontal and stacked with hysteresis
+    deferred via QTimer.singleShot(0) to prevent resize oscillation."""
+    from aqt.qt import QBoxLayout, QEvent, QObject, QTimer
+
+    class _Watcher(QObject):
+        def __init__(self) -> None:
+            super().__init__(parent)
+            self._pending = False
+            self._stacked = False
+
+        def _apply(self) -> None:
+            self._pending = False
+            try:
+                w = parent.width()
+            except RuntimeError:
+                return
+            if w <= 0:
+                return
+            if not self._stacked and w < narrow_px - hysteresis_px:
+                self._stacked = True
+                layout.setDirection(QBoxLayout.Direction.TopToBottom)
+            elif self._stacked and w > narrow_px + hysteresis_px:
+                self._stacked = False
+                layout.setDirection(QBoxLayout.Direction.LeftToRight)
+
+        def eventFilter(self, obj: Any, evt: Any) -> bool:
+            if evt is not None and evt.type() == QEvent.Type.Resize and not self._pending:
+                self._pending = True
+                QTimer.singleShot(0, self._apply)
+            return False
+
+    watcher = _Watcher()
+    parent.installEventFilter(watcher)
+
+
 def _human_size(size: int) -> str:
     value = float(size)
     for unit in ("bytes", "KB", "MB", "GB"):
@@ -182,7 +262,87 @@ class AdvancedTab:
         if sys.platform == "android" and self.mw.col is not None:
             self.ankidroid = AnkiDroidGroup(self)
             self.layout.addWidget(self.ankidroid.box)
+        self.display = DisplayGroup(self)
+        self.layout.addWidget(self.display.box)
         self.layout.addStretch(1)
+
+
+class DisplayGroup:
+    """Phone display & one-handed ergonomics settings persisted in _global."""
+
+    def __init__(self, tab: AdvancedTab) -> None:
+        from aqt.qt import (
+            QCheckBox,
+            QComboBox,
+            QFormLayout,
+            QGroupBox,
+            QLabel,
+            QSpinBox,
+            QVBoxLayout,
+            qconnect,
+        )
+
+        self.mw = tab.mw
+        self.box = QGroupBox("Display & Ergonomics")
+        layout = QVBoxLayout(self.box)
+        form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+
+        current = display_settings(self.mw.pm.meta)
+
+        self.bottom_offset = QSpinBox()
+        self.bottom_offset.setRange(0, 96)
+        self.bottom_offset.setSuffix(" dp")
+        self.bottom_offset.setValue(current[DISPLAY_BOTTOM_OFFSET_KEY])
+        form.addRow("Bottom thumb offset", self.bottom_offset)
+
+        self.edge_margin = QSpinBox()
+        self.edge_margin.setRange(0, 48)
+        self.edge_margin.setSuffix(" dp")
+        self.edge_margin.setValue(current[DISPLAY_EDGE_MARGIN_KEY])
+        form.addRow("Edge back-gesture margin", self.edge_margin)
+
+        self.answer_preset = QComboBox()
+        for key, label in ANSWER_PRESET_LABELS.items():
+            self.answer_preset.addItem(label, key)
+        self.answer_preset.setCurrentIndex(
+            max(0, self.answer_preset.findData(current[DISPLAY_ANSWER_PRESET_KEY]))
+        )
+        form.addRow("Answer bar height", self.answer_preset)
+
+        layout.addLayout(form)
+
+        self.amoled_black = QCheckBox("AMOLED true-black surfaces in Night Mode")
+        self.amoled_black.setChecked(current[DISPLAY_AMOLED_KEY])
+        layout.addWidget(self.amoled_black)
+
+        note = QLabel(
+            "Adjusts bottom reach, Android edge-swipe exclusion zone, answer bar "
+            "touch height, and OLED contrast."
+        )
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+        qconnect(self.bottom_offset.valueChanged, lambda _v: self._save())
+        qconnect(self.edge_margin.valueChanged, lambda _v: self._save())
+        qconnect(self.answer_preset.currentIndexChanged, lambda _i: self._save())
+        qconnect(self.amoled_black.toggled, lambda _on: self._save())
+
+    def _save(self) -> None:
+        pm = self.mw.pm
+        if pm.meta is None:
+            pm.meta = {}
+        pm.meta[DISPLAY_BOTTOM_OFFSET_KEY] = self.bottom_offset.value()
+        pm.meta[DISPLAY_EDGE_MARGIN_KEY] = self.edge_margin.value()
+        pm.meta[DISPLAY_AMOLED_KEY] = self.amoled_black.isChecked()
+        pm.meta[DISPLAY_ANSWER_PRESET_KEY] = self.answer_preset.currentData() or "comfortable"
+        _save_global_meta(pm)
+        try:
+            from kioku import screenedges
+
+            screenedges.refresh()
+        except Exception:
+            pass
 
 
 class GamepadGroup:
@@ -272,11 +432,11 @@ class BackgroundGroup:
             self.enabled.setChecked(False)
             del blocker
             return
-        self.mw.pm.meta[BACKGROUND_KEY] = on
         pm = self.mw.pm
-        # like gamepad.save_settings: the profile list has no pm.save()
-        pm.db.execute("update profiles set data = ? where name = ?", pm._pickle(pm.meta), "_global")
-        pm.db.commit()
+        if pm.meta is None:
+            pm.meta = {}
+        pm.meta[BACKGROUND_KEY] = on
+        _save_global_meta(pm)
         apply_background(self.mw)
         self._refresh()
 
@@ -350,6 +510,7 @@ class SyncServerGroup:
         self.use_here = QPushButton("Use for this profile")
         buttons.addWidget(self.copy)
         buttons.addWidget(self.use_here)
+        _attach_responsive_row(self.box, buttons)
         layout.addLayout(buttons)
 
         how = QLabel((HOW_TO_ANKIDROID if sys.platform == "android" else "") + HOW_TO)
@@ -368,6 +529,7 @@ class SyncServerGroup:
         data_row.addWidget(self.storage, 1)
         self.delete = QPushButton("Delete server data…")
         data_row.addWidget(self.delete)
+        _attach_responsive_row(self.box, data_row)
         layout.addLayout(data_row)
 
         self._fill()
@@ -405,7 +567,7 @@ class SyncServerGroup:
         elif st.running:
             text, color = f"Running on port {st.port}.", None
         elif st.error:
-            text, color = st.error, "red"
+            text, color = st.error, _error_color(self.status)
         elif s.enabled:
             # stopped from Android's notification
             text, color = "Stopped. It starts again with Kioku, or turn it off and on here.", None
@@ -539,8 +701,9 @@ class SyncServerGroup:
         st = syncserver.status()
         found = syncserver.urls(self.settings, st.host if st.running else None)
         if found:
-            QApplication.clipboard().setText(found[0][1])
-            tooltip("Copied.", parent=self.tab.prefs)
+            url = found[0][1]
+            QApplication.clipboard().setText(url)
+            tooltip(f"Copied: {url}", parent=self.tab.prefs)
 
     # This profile
     ##################################################################
@@ -754,6 +917,7 @@ class AnkiDroidGroup:
         self.app_info = QPushButton("AnkiDroid app info…")
         buttons.addWidget(self.grant)
         buttons.addWidget(self.app_info)
+        _attach_responsive_row(self.box, buttons)
         layout.addLayout(buttons)
 
         self.allow_delete = QCheckBox("Allow Check Media to delete unused files")

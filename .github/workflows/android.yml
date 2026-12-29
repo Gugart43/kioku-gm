@@ -56,6 +56,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  host-tests:
+    name: Host tests (offscreen Qt)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Non-blocking smoke job until verified green on runner (BF5-01)
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install headless Qt and protobuf dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq protobuf-compiler libegl1 libxkbcommon0 libdbus-1-3 libgl1 libglib2.0-0 > /dev/null
+
+      - name: Cache Rust and uv dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cache/uv
+          key: host-tests-${{ hashFiles('shared/versions.env') }}-${{ github.run_id }}
+          restore-keys: host-tests-${{ hashFiles('shared/versions.env') }}-
+
+      - name: Run host unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          source shared/versions.env
+          uv python install "$PYTHON_VERSION"
+          shared/tests/run.sh -q
+
   apk:
     name: ${{ matrix.flavor == 'rwkv' && 'Kioku RWKV' || 'Kioku' }}
     runs-on: ubuntu-24.04
@@ -151,12 +184,17 @@ jobs:
 
       - name: Signing key
         env:
+          TAG: ${{ steps.version.outputs.tag }}
           KEYSTORE_BASE64: ${{ secrets.KIOKU_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KIOKU_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KIOKU_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KIOKU_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
+            if [ -n "$TAG" ]; then
+              echo "::error::KIOKU_KEYSTORE_BASE64 is required for release builds ($TAG)."
+              exit 1
+            fi
             echo "::warning::No KIOKU_KEYSTORE_BASE64 secret; the APK is signed with a debug key."
             exit 0
           fi

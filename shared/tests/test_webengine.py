@@ -747,12 +747,16 @@ def test_custom_elements_script_is_installed(platform) -> None:
 def test_anki_pages_are_dark_before_their_scripts_load(hash: str, classes: list[str]) -> None:
     """Issue #45: opening a finished deck flashed light in dark mode."""
     js = """
-const classes = [], attrs = {};
+const classes = [], attrs = {}, style = {};
 global.location = {hash: %r};
 global.document = {documentElement: {
-    classList: {add: c => classes.push(c)}, setAttribute: (k, v) => { attrs[k] = v; }}};
+    style, classList: {add: c => classes.push(c)}, setAttribute: (k, v) => { attrs[k] = v; }}};
 %s
-console.log(JSON.stringify([classes, attrs]));
+console.log(JSON.stringify([classes, attrs, style]));
 """ % (hash, webscripts.NIGHT_PAGE)
     out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout
-    assert json.loads(out) == [classes, {"data-bs-theme": "dark"} if classes else {}]
+    assert json.loads(out) == [
+        classes,
+        {"data-bs-theme": "dark"} if classes else {},
+        {"colorScheme": "dark"} if classes else {},
+    ]

@@ -326,6 +326,7 @@ NIGHT_PAGE = r"""
         if (!html) return false;
         html.classList.add("night-mode");
         html.setAttribute("data-bs-theme", "dark");
+        html.style.colorScheme = "dark";
         return true;
     }
     if (!set()) {
@@ -455,26 +456,36 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "  .tippy-popper { max-width: calc(100vw - 16px) !important; }",
     "  .tippy-popper .tippy-tooltip { min-width: 0 !important; max-width: calc(100vw - 16px) !important; }",
     "  .tippy-popper img { max-width: 100%; height: auto; }",
+    # Medical cards (AnkiMBR v4, Cloze, clinical tables, display MathJax):
+    # keep <dialog> / [data-ambr-zoom] lightboxes, nested tables, and inline MathJax intact.
+    "  #qa img:not(dialog img):not([data-ambr-zoom] img),"
+    " body.card img:not(dialog img):not([data-ambr-zoom] img) { max-width: 100%; height: auto; }",
+    "  #qa table:not(table table), body.card table:not(table table) {"
+    " display: block; max-width: 100%; overflow-x: auto; box-sizing: border-box; }",
+    "  mjx-container[display=\"true\"] { display: block; max-width: 100%; overflow-x: auto; }",
+    "  .editor-toolbar, .editing-area .toolbar { flex-wrap: wrap; max-width: 100%; overflow-x: auto; }",
     "}",
-    # the four answer buttons are 82px wide with 9px margins, 400px together:
-    # on a narrower phone Easy ran off the screen (issue #26). They share the
-    # width there, with smaller margins and, below 352px, narrower buttons
-    "@media (max-width: 399px) {",
-    "  [data-ease] { box-sizing: border-box; min-width: min(82px, calc(25vw - 6px));"
-    " padding-left: 4px; padding-right: 4px;"
-    " margin-left: max(3px, calc(12.5vw - 41px)); margin-right: max(3px, calc(12.5vw - 41px)); }",
+    # the four answer buttons sit inside #middle table > tr > td > button[data-ease]:
+    # flex the row/cells up to 420px (384-411 dp phones, PT-BR labels + 130% zoom)
+    "@media (max-width: 420px) {",
+    "  #middle table { width: 100%; }",
+    "  #middle table tr { display: flex; gap: 4px; justify-content: center; }",
+    "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; }",
+    "  #middle table td > button[data-ease] { width: 100%; min-width: 0; box-sizing: border-box;"
+    " display: flex; flex-direction: column; align-items: center; justify-content: center;"
+    " padding-left: 4px; padding-right: 4px; margin-left: 0; margin-right: 0; }",
     "}",
     # a tap leaves :hover on the tapped element until the next tap elsewhere,
     # so the top bar's Decks/Add/Browse/Stats kept their hover border
     "@media (hover: none) {",
     "  .header .hitem:hover { border-color: transparent; }",
     "}",
-    # the deck list's and overview's bottom bar (Get Shared, Create Deck,
-    # Import File; Options, Custom Study) had desktop buttons, 11px text and 32px tall:
-    # too small to hit on a phone (iPhone SE). Touch-sized, as Apple's 44pt
+    # Material 3 48dp touch targets; #ansbut matches [data-ease] so answer bar never exceeds question bar
     "@media (pointer: coarse) {",
     "  #outer > #header button {"
-    " font-size: 15px; min-height: 44px; box-sizing: border-box; padding: 8px 16px; margin: 4px; }",
+    " font-size: 15px; min-height: 48px; box-sizing: border-box; padding: 8px 16px; margin: 4px; }",
+    "  .header > .toolbar .hitem { min-height: 48px; display: inline-flex; align-items: center; }",
+    "  #ansbut, [data-ease] { min-height: 48px; box-sizing: border-box; }",
     "}",
 ))
 
@@ -538,8 +549,11 @@ VIEWPORT = r"""
             // nested, or scaling already (its own viewBox)
             if (svg.ownerSVGElement) return;
             if (svg.hasAttribute("viewBox") && !svg.dataset.kiokuFit) return;
-            var w = parseFloat(svg.getAttribute("width"));
-            var h = parseFloat(svg.getAttribute("height"));
+            var wAttr = svg.getAttribute("width") || "";
+            var hAttr = svg.getAttribute("height") || "";
+            if (/%|em|rem|vw|vh/i.test(wAttr) || /%|em|rem|vw|vh/i.test(hAttr)) return;
+            var w = parseFloat(wAttr);
+            var h = parseFloat(hAttr);
             var box = "0 0 " + w + " " + h;
             if (svg.dataset.kiokuFit === box || !(w > room) || !h) return;
             svg.setAttribute("viewBox", box);
@@ -551,11 +565,12 @@ VIEWPORT = r"""
     // Shadow roots keep an adopted sheet when an add-on replaces their
     // content (Anki Leaderboard's refresh), unlike a <style> put in them.
     var shadowSheet = null;
+    var adoptedRoots = typeof WeakSet !== "undefined" ? new WeakSet() : null;
     function fitShadowTables() {
         if (!document.adoptedStyleSheets || !document.querySelector(".decktd")) return;
         document.querySelectorAll("*").forEach(function (el) {
             var root = el.shadowRoot;
-            if (!root) return;
+            if (!root || (adoptedRoots && adoptedRoots.has(root))) return;
             if (!shadowSheet) {
                 shadowSheet = new CSSStyleSheet();
                 shadowSheet.replaceSync(__SHADOW_CSS__);
@@ -563,6 +578,7 @@ VIEWPORT = r"""
             if (root.adoptedStyleSheets.indexOf(shadowSheet) < 0) {
                 root.adoptedStyleSheets = root.adoptedStyleSheets.concat([shadowSheet]);
             }
+            if (adoptedRoots) adoptedRoots.add(root);
         });
     }
     // Without :has() (WebView before Chrome 105) PHONE_CSS finds the deck
@@ -634,53 +650,62 @@ AT_DOCUMENT_END = 1
 # page, 980px wide (Chromium's AdjustForAndroidWebViewQuirks), so it gets the
 # view's width in zoomed pixels, again when the view is resized (issue #26).
 # window.__kiokuZoom tells page scripts the base scale (kioku.fullscreen).
-ZOOM_JS = """(function (z) {
+ZOOM_JS = """(function (z, fallbackWidth) {
     window.__kiokuZoom = z;
-    var m = document.querySelector('meta[name="viewport"]');
-    if (!m) {
-        if (z === 1 || !document.head) return;
-        m = document.createElement("meta");
-        m.name = "viewport";
-        m.setAttribute("data-kioku-viewport", "");
-        document.head.appendChild(m);
-    }
-    var own = m.getAttribute("data-kioku-viewport");
-    if (own === null) {
-        own = m.content || "";
-        m.setAttribute("data-kioku-viewport", own);
-    }
-    if (z === 1) {
-        window.__kiokuFitZoom = null;
-        if (own) m.content = own; else m.remove();
-        return;
-    }
-    var parts = ["initial-scale=" + z];
-    own.split(/[,;]/).forEach(function (part) {
-        var kv = part.split("="), key = kv[0].trim().toLowerCase();
-        var value = (kv[1] || "").trim();
-        if (!key || key === "width" || key === "initial-scale") return;
-        if ((key === "minimum-scale" || key === "maximum-scale") && parseFloat(value)) {
-            value = String(parseFloat(value) * z);
+    function applyZoom() {
+        var m = document.querySelector('meta[name="viewport"]');
+        if (!m) {
+            if (z === 1) return true;
+            if (!document.head) return false;
+            m = document.createElement("meta");
+            m.name = "viewport";
+            m.setAttribute("data-kioku-viewport", "");
+            document.head.appendChild(m);
         }
-        parts.push(key + "=" + value);
-    });
-    function fit() {
-        var width = window.kiokuAndroid ? Math.round(window.outerWidth / z) : 0;
-        var content = (width ? ["width=" + width] : []).concat(parts).join(", ");
-        if (m.content !== content) m.content = content;
-    }
-    if (window.__kiokuFitZoom === undefined) {
-        window.addEventListener("resize", function () {
-            if (window.__kiokuFitZoom) window.__kiokuFitZoom();
+        var own = m.getAttribute("data-kioku-viewport");
+        if (own === null) {
+            own = m.content || "";
+            m.setAttribute("data-kioku-viewport", own);
+        }
+        if (z === 1) {
+            window.__kiokuFitZoom = null;
+            if (own) m.content = own; else m.remove();
+            return true;
+        }
+        var parts = ["initial-scale=" + z];
+        own.split(/[,;]/).forEach(function (part) {
+            var kv = part.split("="), key = kv[0].trim().toLowerCase();
+            var value = (kv[1] || "").trim();
+            if (!key || key === "width" || key === "initial-scale") return;
+            if ((key === "minimum-scale" || key === "maximum-scale") && parseFloat(value)) {
+                value = String(parseFloat(value) * z);
+            }
+            parts.push(key + "=" + value);
         });
+        function fit() {
+            var rawWidth = window.outerWidth > 0 ? window.outerWidth : (fallbackWidth || 0);
+            var width = (window.kiokuAndroid && rawWidth > 0) ? Math.round(rawWidth / z) : 0;
+            var content = (width ? ["width=" + width] : []).concat(parts).join(", ");
+            if (m.content !== content) m.content = content;
+        }
+        if (window.__kiokuFitZoom === undefined) {
+            window.addEventListener("resize", function () {
+                if (window.__kiokuFitZoom) window.__kiokuFitZoom();
+            });
+        }
+        window.__kiokuFitZoom = fit;
+        fit();
+        return true;
     }
-    window.__kiokuFitZoom = fit;
-    fit();
-})(%s);"""
+    if (!applyZoom() && typeof MutationObserver !== "undefined" && document) {
+        var wait = new MutationObserver(function () { if (applyZoom()) wait.disconnect(); });
+        wait.observe(document, {childList: true, subtree: true});
+    }
+})(%s, %s);"""
 
 
-def zoom_js(factor: float) -> str:
-    return ZOOM_JS % json.dumps(factor)
+def zoom_js(factor: float, fallback_width: int = 0) -> str:
+    return ZOOM_JS % (json.dumps(factor), json.dumps(max(0, int(fallback_width))))
 
 
 # Qt key -> (KeyboardEvent.key, code, keyCode) for keys that type no text

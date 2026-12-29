@@ -29,7 +29,7 @@ from PyQt6.QtCore import (
     Qt,
     pyqtSignal,
 )
-from PyQt6.QtGui import QAction, QColor, QCursor, QGuiApplication, QIcon, QKeyEvent, QWindow
+from PyQt6.QtGui import QAction, QColor, QCursor, QGuiApplication, QIcon, QKeyEvent, QWindow, QPalette
 from PyQt6.QtNetwork import QNetworkCookie
 from PyQt6.QtWidgets import QApplication, QWidget
 
@@ -571,9 +571,17 @@ class QWebEnginePage(QObject, _Lenient):
         self._channel: QWebChannel | None = None
         self._selection = ""
         self._zoom = 1.0
-        self._background = QColor(Qt.GlobalColor.white)
+        app = QApplication.instance()
+        bg = app.palette().color(QPalette.ColorRole.Window) if app is not None else QColor(Qt.GlobalColor.white)
+        self._background = QColor(bg) if bg.isValid() else QColor(Qt.GlobalColor.white)
         self._view: QWebEngineView | None = None
         self._web = platform.WebView()
+        self._web.set_background(
+            self._background.redF(),
+            self._background.greenF(),
+            self._background.blueF(),
+            self._background.alphaF(),
+        )
         self._last_load: tuple[str, dict[str, str]] | None = None
         self._retried = False
         self._color_dialog: Any = None

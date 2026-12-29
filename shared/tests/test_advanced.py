@@ -209,7 +209,8 @@ def test_port_in_use_shows_the_error(prefs) -> None:
         group.port.editingFinished.emit()
         group.enabled.setChecked(True)
         assert "already in use" in group.status.text()
-        assert "red" in group.status.styleSheet()
+        expected = "#ff6b6b" if group.status.palette().window().color().lightness() < 128 else "#c62828"
+        assert expected in group.status.styleSheet()
         assert not group.use_here.isEnabled()
 
 

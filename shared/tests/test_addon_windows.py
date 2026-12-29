@@ -375,14 +375,23 @@ def test_a57_portrait_and_landscape_safe_areas(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(windows, "_safe_area", lambda _w: QMargins(safe["margins"]))
     mgr = windows.WindowManager(app)
     try:
-        w = shown(window(kioku_hide_titlebar=True))
-        assert w.size() == a57_portrait.size()
-        assert margins(w) == (0, 32, 0, 24)
+        from aqt.qt import Qt
+
+        w = window(kioku_hide_titlebar=True)
+        w.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        shown(w)
+        # Android adds one pixel to avoid Qt's adjustResize and reserves
+        # that pixel in the bottom margin. Verify the usable area too.
+        assert w.geometry() == a57_portrait.adjusted(0, 0, 0, 1)
+        assert margins(w) == (0, 32, 0, 25)
+        assert w.contentsRect() == a57_portrait.marginsRemoved(safe["margins"])
         safe["rect"] = a57_landscape
         safe["margins"] = QMargins(32, 0, 0, 24)
-        w.resize(a57_landscape.size())
+        mgr._refit_all()
         app.processEvents()
-        assert w.size() == a57_landscape.size()
+        assert w.geometry() == a57_landscape.adjusted(0, 0, 0, 1)
+        assert margins(w) == (32, 0, 0, 25)
+        assert w.contentsRect() == a57_landscape.marginsRemoved(safe["margins"])
     finally:
         app.removeEventFilter(mgr)
         for top in QApplication.topLevelWidgets():

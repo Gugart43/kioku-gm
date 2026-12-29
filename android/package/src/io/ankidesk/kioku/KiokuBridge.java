@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -995,7 +996,9 @@ public class KiokuBridge {
             s.setLoadWithOverviewMode(false);
             s.setUseWideViewPort(true);
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-            WebView.setWebContentsDebuggingEnabled(true);  // chrome://inspect
+            boolean debuggable = "1".equals(System.getenv("KIOKU_DEV"))
+                    || (activity != null && (activity.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+            WebView.setWebContentsDebuggingEnabled(debuggable);  // chrome://inspect
             view.addJavascriptInterface(new JsInterface(), "kiokuAndroid");
             view.setWebViewClient(new Client());
             view.setWebChromeClient(new Chrome());
