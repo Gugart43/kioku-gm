@@ -27,16 +27,19 @@ TAP_CARD = r"""
 (function () {
     var start = null, moved = false;
     var ACTIVE = "a,button,input,textarea,select,label,summary,audio,video,"
-        + "[onclick],[contenteditable=''],[contenteditable=true],[role=button]";
+        + "[onclick],[contenteditable=''],[contenteditable=true],[role=button],"
+        + '[role=link],details,canvas,[tabindex]:not([tabindex="-1"]),'
+        + ".cloze[onclick],.cloze[role=button]";
     document.addEventListener("touchstart", function (e) {
         var t = e.touches[0];
         moved = false;
-        start = e.touches.length === 1 ? [t.clientX, t.clientY, Date.now()] : null;
+        start = !e.defaultPrevented && e.touches.length === 1
+            ? [t.clientX, t.clientY, Date.now()] : null;
     }, {passive: true, capture: true});
     document.addEventListener("scroll", function () { moved = true; },
         {passive: true, capture: true});
     document.addEventListener("touchend", function (e) {
-        if (!start || e.touches.length) return;
+        if (!start || e.touches.length || e.defaultPrevented) return;
         var t = e.changedTouches[0];
         var near = Math.abs(t.clientX - start[0]) < 10 && Math.abs(t.clientY - start[1]) < 10;
         var quick = Date.now() - start[2] < 500;
@@ -46,7 +49,7 @@ TAP_CARD = r"""
                 && !(target && target.closest(ACTIVE))) {
             pycmd("%s");
         }
-    }, {passive: true, capture: true});
+    }, {passive: true, capture: false});
 })();
 </script>
 """ % COMMAND

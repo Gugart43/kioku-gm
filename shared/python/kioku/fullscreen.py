@@ -47,16 +47,22 @@ SWIPE_RIGHT = r"""
         return window.visualViewport
             && window.visualViewport.scale > (window.__kiokuZoom || 1) * 1.01;
     }
+    var INTERACTIVE = 'input[type="range"], [draggable="true"], [draggable=""], canvas';
     document.addEventListener("touchstart", function (e) {
         var t = e.touches[0];
         scrolled = false;
-        start = e.touches.length === 1 && !canScrollOn(e.target) && !zoomed()
+        var edge = (window.__kiokuEdgeMargin || 32) / (window.__kiokuZoom || 1);
+        var target = e.target && e.target.closest ? e.target : null;
+        var inEdge = t && (t.clientX < edge || t.clientX > window.innerWidth - edge);
+        start = !e.defaultPrevented && e.touches.length === 1
+            && !inEdge && !(target && target.closest(INTERACTIVE))
+            && !canScrollOn(e.target) && !zoomed()
             ? [t.clientX, t.clientY, Date.now()] : null;
     }, {passive: true, capture: true});
     document.addEventListener("scroll", function () { scrolled = true; },
         {passive: true, capture: true});
     document.addEventListener("touchend", function (e) {
-        if (!start || e.touches.length) return;
+        if (!start || e.touches.length || e.defaultPrevented) return;
         var t = e.changedTouches[0];
         var dx = t.clientX - start[0], dy = t.clientY - start[1];
         var quick = Date.now() - start[2] < 800;
@@ -65,7 +71,7 @@ SWIPE_RIGHT = r"""
                 && !String(window.getSelection())) {
             pycmd("%s");
         }
-    }, {passive: true, capture: true});
+    }, {passive: true, capture: false});
 })();
 </script>
 """ % COMMAND

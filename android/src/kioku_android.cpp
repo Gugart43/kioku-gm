@@ -4,6 +4,8 @@
 //   call(method: str, args_json: str) -> str   KiokuBridge.call(), any thread
 //   view_handle(id: int) -> int                a global ref to the web view's
 //                                              View, for QWindow.fromWinId()
+//   release_view_handle(handle: int) -> None   releases the global ref after
+//                                              QWindow/container adoption
 //   set_handler(callable)                      receives KiokuBridge events (a
 //                                              JSON string) on Qt's main thread
 //   set_request_handler(callable)              answers KiokuBridge requests (a
@@ -22,6 +24,8 @@
 #include <QThread>
 #include <QtCore/private/qjnihelpers_p.h>
 
+#include <atomic>
+#include <cstdint>
 #include <iterator>
 #include <memory>
 
@@ -34,6 +38,9 @@ static PyObject *request_handler = nullptr;
 
 static void native_event(JNIEnv *env, jclass, jstring json) {
     const char *utf8 = env->GetStringUTFChars(json, nullptr);
+    if (!utf8) {
+        return;
+    }
     QByteArray copy(utf8);
     env->ReleaseStringUTFChars(json, utf8);
     QCoreApplication *app = QCoreApplication::instance();
@@ -57,12 +64,16 @@ static void native_event(JNIEnv *env, jclass, jstring json) {
 struct Request {
     QSemaphore done;
     QByteArray reply;
+    std::atomic<bool> cancelled{false};
 };
 
 // Queued behind the events posted before it, so it sees them handled first.
-// On a timeout the Java side gets null, and the request still runs later.
+// On a timeout the Java side gets null and the queued callback is skipped.
 static jstring native_request(JNIEnv *env, jclass, jstring json, jint timeout_ms) {
     const char *utf8 = env->GetStringUTFChars(json, nullptr);
+    if (!utf8) {
+        return nullptr;
+    }
     QByteArray copy(utf8);
     env->ReleaseStringUTFChars(json, utf8);
     QCoreApplication *app = QCoreApplication::instance();
@@ -71,10 +82,15 @@ static jstring native_request(JNIEnv *env, jclass, jstring json, jint timeout_ms
     }
     auto request = std::make_shared<Request>();
     QMetaObject::invokeMethod(app, [copy, request]() {
+        if (request->cancelled.load(std::memory_order_acquire)) {
+            request->done.release();
+            return;
+        }
         PyGILState_STATE gil = PyGILState_Ensure();
-        if (request_handler) {
+        if (request_handler && !request->cancelled.load(std::memory_order_acquire)) {
             PyObject *result = PyObject_CallFunction(request_handler, "s", copy.constData());
-            if (result && PyUnicode_Check(result)) {
+            if (result && PyUnicode_Check(result)
+                && !request->cancelled.load(std::memory_order_acquire)) {
                 Py_ssize_t size;
                 const char *text = PyUnicode_AsUTF8AndSize(result, &size);
                 if (text) {
@@ -90,9 +106,13 @@ static jstring native_request(JNIEnv *env, jclass, jstring json, jint timeout_ms
         request->done.release();
     }, Qt::QueuedConnection);
     if (!request->done.tryAcquire(1, timeout_ms)) {
+        request->cancelled.store(true, std::memory_order_release);
         return nullptr;
     }
-    return env->NewStringUTF(request->reply.constData());
+    // Use QJniObject::fromString instead of env->NewStringUTF so 4-byte UTF-8
+    // code points (emoji, medical symbols, CJK extensions) are valid UTF-16.
+    QJniObject jstr = QJniObject::fromString(QString::fromUtf8(request->reply));
+    return static_cast<jstring>(env->NewLocalRef(jstr.object()));
 }
 
 // Qt's rule for a thread that waits for Android's UI thread: hold the
@@ -112,15 +132,20 @@ static void native_unlock_ui(JNIEnv *, jclass) {
 // on that thread, answer it. kioku_answer_ui_thread() is in the platform
 // plugin (patches/qtforandroid-ui-thread-deadlock.patch).
 static void native_answer_ui(JNIEnv *, jclass) {
-    static void (*answer)() = [] {
+    using AnswerFn = void (*)();
+    static std::atomic<AnswerFn> cached{nullptr};
+    AnswerFn answer = cached.load(std::memory_order_acquire);
+    if (!answer) {
         void *plugin = dlopen("libplugins_platforms_qtforandroid_" KIOKU_ANDROID_ABI ".so",
                               RTLD_NOW | RTLD_NOLOAD);
         void *f = dlsym(plugin ? plugin : RTLD_DEFAULT, "kioku_answer_ui_thread");
-        if (!f) {
+        if (f) {
+            answer = reinterpret_cast<AnswerFn>(f);
+            cached.store(answer, std::memory_order_release);
+        } else {
             __android_log_print(ANDROID_LOG_WARN, "Kioku", "kioku_answer_ui_thread not found");
         }
-        return reinterpret_cast<void (*)()>(f);
-    }();
+    }
     QCoreApplication *app = QCoreApplication::instance();
     if (answer && app && QThread::currentThread() == app->thread()) {
         answer();
@@ -136,11 +161,16 @@ static PyObject *py_call(PyObject *, PyObject *args) {
     QString result;
     // the Java side may wait for Android's UI thread
     Py_BEGIN_ALLOW_THREADS
+    QJniEnvironment env;
     QJniObject r = QJniObject::callStaticMethod<jstring>(
         BRIDGE, "call", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
         QJniObject::fromString(QString::fromUtf8(method)).object<jstring>(),
         QJniObject::fromString(QString::fromUtf8(json)).object<jstring>());
-    result = r.toString();
+    if (env.checkAndClearExceptions()) {
+        __android_log_print(ANDROID_LOG_WARN, "Kioku", "JNI exception in KiokuBridge.call(%s)", method);
+    } else if (r.isValid()) {
+        result = r.toString();
+    }
     Py_END_ALLOW_THREADS
     QByteArray utf8 = result.toUtf8();
     return PyUnicode_FromStringAndSize(utf8.constData(), utf8.size());
@@ -159,6 +189,18 @@ static PyObject *py_view_handle(PyObject *, PyObject *args) {
     QJniEnvironment env;
     jobject global = env->NewGlobalRef(view.object());
     return PyLong_FromVoidPtr(global);
+}
+
+static PyObject *py_release_view_handle(PyObject *, PyObject *args) {
+    unsigned long long ptr = 0;
+    if (!PyArg_ParseTuple(args, "K", &ptr)) {
+        return nullptr;
+    }
+    if (ptr != 0) {
+        QJniEnvironment env;
+        env->DeleteGlobalRef(reinterpret_cast<jobject>(static_cast<uintptr_t>(ptr)));
+    }
+    Py_RETURN_NONE;
 }
 
 static PyObject *py_set_handler(PyObject *, PyObject *args) {
@@ -184,6 +226,8 @@ static PyObject *py_set_request_handler(PyObject *, PyObject *args) {
 static PyMethodDef methods[] = {
     {"call", py_call, METH_VARARGS, "Call KiokuBridge.call(method, args_json)."},
     {"view_handle", py_view_handle, METH_VARARGS, "Global ref to a web view's View."},
+    {"release_view_handle", py_release_view_handle, METH_VARARGS,
+     "Release a global ref returned by view_handle()."},
     {"set_handler", py_set_handler, METH_VARARGS, "Set the event callback."},
     {"set_request_handler", py_set_request_handler, METH_VARARGS, "Set the request callback."},
     {nullptr, nullptr, 0, nullptr},

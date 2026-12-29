@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 SLOP = 10
 HOLD_MS = 450
 # rows of the browser's table: Anki's 22 px are too low for a fingertip
-ROW_HEIGHT = 34
+ROW_HEIGHT = 44
 
 _Input = QScroller.Input
 _State = QScroller.State
@@ -142,7 +142,14 @@ class TouchScroll(QObject):
             return self._on_move(evt)  # type: ignore[arg-type]
         elif kind == QEvent.Type.MouseButtonRelease:
             return self._on_release(evt)  # type: ignore[arg-type]
-        elif kind == QEvent.Type.Hide:
+        elif kind in (
+            QEvent.Type.Hide,
+            QEvent.Type.UngrabMouse,
+            QEvent.Type.FocusOut,
+            QEvent.Type.WindowDeactivate,
+            QEvent.Type.Close,
+            QEvent.Type.TouchCancel,
+        ):
             self._reset()
         return False
 
@@ -156,7 +163,7 @@ class TouchScroll(QObject):
         self._slop_offset = QPointF(0.0, 0.0)
         self._use_evt_time = bool(evt.timestamp())
         self._scroller.handleInput(_Input.InputPress, evt.position(), self._gesture_time(evt))
-        if not self._stopped:
+        if not self._stopped and evt.type() != QEvent.Type.MouseButtonDblClick:
             self._hold.start()
         evt.accept()
         return True
