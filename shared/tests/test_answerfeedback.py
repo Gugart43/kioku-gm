@@ -8,13 +8,12 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
+if __name__ != "__main__":
+    import pytest
 
-_SHARED_PY = str(Path(__file__).resolve().parents[1] / "python")
-if _SHARED_PY not in sys.path:
-    sys.path.insert(0, _SHARED_PY)
-
-from kioku import advanced, answerfeedback, screenedges
+    from kioku import advanced, answerfeedback, screenedges
+else:
+    pytest = SimpleNamespace(mark=SimpleNamespace(parametrize=lambda *a, **kw: (lambda fn: fn)))
 
 
 @pytest.mark.parametrize(
