@@ -51,7 +51,7 @@ SWIPE_RIGHT = r"""
     document.addEventListener("touchstart", function (e) {
         var t = e.touches[0];
         scrolled = false;
-        var edge = (window.__kiokuEdgeMargin || 32) / (window.__kiokuZoom || 1);
+        var edge = (window.__kiokuEdgeMargin == null ? 32 : window.__kiokuEdgeMargin) / (window.__kiokuZoom || 1);
         var target = e.target && e.target.closest ? e.target : null;
         var inEdge = t && (t.clientX < edge || t.clientX > window.innerWidth - edge);
         start = !e.defaultPrevented && e.touches.length === 1
@@ -117,7 +117,11 @@ def _leave(mw: Any) -> None:
 
 def _add_swipe(web_content: Any, context: Any) -> None:
     if SWIPE:
-        web_content.head += SWIPE_RIGHT
+        from .advanced import DISPLAY_EDGE_MARGIN_KEY, display_settings
+
+        pm = getattr(aqt.mw, "pm", None)
+        edge = display_settings(getattr(pm, "meta", None))[DISPLAY_EDGE_MARGIN_KEY]
+        web_content.head += f"<script>window.__kiokuEdgeMargin={edge};</script>" + SWIPE_RIGHT
 
 
 def _on_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[bool, Any]:

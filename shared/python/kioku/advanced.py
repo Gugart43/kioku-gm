@@ -158,6 +158,8 @@ DISPLAY_EDGE_MARGIN_KEY = "kioku_edge_gesture_margin_dp"
 DISPLAY_AMOLED_KEY = "kioku_amoled_true_black"
 DISPLAY_ANSWER_PRESET_KEY = "kioku_answer_bar_preset"
 
+ANSWER_HEIGHTS = {"compact": 44, "comfortable": 48, "tall": 56}
+
 ANSWER_PRESET_LABELS = {
     "compact": "Compact",
     "comfortable": "Comfortable",
@@ -168,11 +170,18 @@ ANSWER_PRESET_LABELS = {
 def display_settings(meta: dict | None) -> dict[str, Any]:
     m = meta or {}
     preset = m.get(DISPLAY_ANSWER_PRESET_KEY, "comfortable")
-    if preset not in ANSWER_PRESET_LABELS:
+    if not isinstance(preset, str) or preset not in ANSWER_PRESET_LABELS:
         preset = "comfortable"
+
+    def bounded(key: str, default: int, maximum: int) -> int:
+        try:
+            return max(0, min(maximum, int(m.get(key, default))))
+        except (ValueError, TypeError, OverflowError):
+            return default
+
     return {
-        DISPLAY_BOTTOM_OFFSET_KEY: max(0, min(96, int(m.get(DISPLAY_BOTTOM_OFFSET_KEY, 0)))),
-        DISPLAY_EDGE_MARGIN_KEY: max(0, min(48, int(m.get(DISPLAY_EDGE_MARGIN_KEY, 32)))),
+        DISPLAY_BOTTOM_OFFSET_KEY: bounded(DISPLAY_BOTTOM_OFFSET_KEY, 0, 96),
+        DISPLAY_EDGE_MARGIN_KEY: bounded(DISPLAY_EDGE_MARGIN_KEY, 32, 48),
         DISPLAY_AMOLED_KEY: bool(m.get(DISPLAY_AMOLED_KEY, False)),
         DISPLAY_ANSWER_PRESET_KEY: preset,
     }
@@ -342,7 +351,7 @@ class DisplayGroup:
 
             screenedges.refresh()
         except Exception:
-            pass
+            logger.exception("refresh display preferences")
 
 
 class GamepadGroup:

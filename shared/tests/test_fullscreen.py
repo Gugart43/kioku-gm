@@ -113,3 +113,38 @@ def test_a57_edge_margin_and_interactive_guards() -> None:
     assert "canvas" in script
     assert "e.defaultPrevented" in script
     assert "capture: false" in script
+
+
+def test_zero_edge_margin_and_zoom(monkeypatch) -> None:
+    import subprocess
+    from types import SimpleNamespace
+
+    from kioku.advanced import DISPLAY_EDGE_MARGIN_KEY
+
+    pm = SimpleNamespace(meta={DISPLAY_EDGE_MARGIN_KEY: 0})
+    monkeypatch.setattr(aqt, "mw", SimpleNamespace(pm=pm), raising=False)
+    content = Content()
+    fullscreen._add_swipe(content, None)
+    js = """
+    global.window = global;
+    const handlers = {};
+    global.document = {addEventListener: (k, cb) => handlers[k] = cb};
+    window.getSelection = () => "";
+    window.innerWidth = 384;
+    window.__kiokuZoom = 2;
+    let hits = 0;
+    global.pycmd = () => hits++;
+    """ + content.head.replace("<script>", "").replace("</script>", "") + """
+    function swipe(x) {
+        handlers.touchstart({touches:[{clientX:x,clientY:100}]});
+        handlers.touchend({touches:[],changedTouches:[{clientX:x+80,clientY:100}]});
+    }
+    swipe(1);
+    if (hits !== 1) throw Error('zero must disable the margin');
+    window.__kiokuEdgeMargin = 32;
+    swipe(15);
+    if (hits !== 1) throw Error('edge swipe leaked');
+    swipe(17);
+    if (hits !== 2) throw Error('zoom not applied');
+    """
+    subprocess.run(["node", "-e", js], check=True)

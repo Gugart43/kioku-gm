@@ -27,8 +27,8 @@ name: Android APK
 
 on:
   push:
-    # build only (no release) when the android code changes on main
-    branches: [main]
+    # On the A57 branch, opt into a regular debug APK with [a57-apk].
+    branches: [main, feat/openspec-a57-ux-ui]
     paths: ["android/**", "shared/**", ".github/workflows/android.yml"]
   workflow_dispatch:
     inputs:
@@ -57,6 +57,8 @@ concurrency:
 
 jobs:
   host-tests:
+    permissions:
+      contents: read
     name: Host tests (offscreen Qt)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -87,9 +89,10 @@ jobs:
         run: |
           source shared/versions.env
           uv python install "$PYTHON_VERSION"
-          shared/tests/run.sh -q
+          bash shared/tests/run.sh -q
 
   apk:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/feat/openspec-a57-ux-ui' || contains(github.event.head_commit.message, '[a57-apk]')
     name: ${{ matrix.flavor == 'rwkv' && 'Kioku RWKV' || 'Kioku' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -98,7 +101,7 @@ jobs:
       fail-fast: false
       matrix:
         # both, unless one was chosen by hand
-        flavor: ${{ fromJSON(inputs.flavor == 'regular' && '["regular"]' || inputs.flavor == 'rwkv' && '["rwkv"]' || '["regular","rwkv"]') }}
+        flavor: ${{ fromJSON(((github.event_name == 'push' && github.ref == 'refs/heads/feat/openspec-a57-ux-ui') || inputs.flavor == 'regular') && '["regular"]' || inputs.flavor == 'rwkv' && '["rwkv"]' || '["regular","rwkv"]') }}
     env:
       NDK_VERSION: "28.2.13676358"
       KIOKU_FLAVOR: ${{ matrix.flavor == 'rwkv' && 'rwkv' || '' }}
@@ -183,6 +186,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Signing key
+        if: github.event_name != 'push' || github.ref != 'refs/heads/feat/openspec-a57-ux-ui'
         env:
           TAG: ${{ steps.version.outputs.tag }}
           KEYSTORE_BASE64: ${{ secrets.KIOKU_KEYSTORE_BASE64 }}

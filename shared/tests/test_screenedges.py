@@ -144,3 +144,45 @@ def test_keyboard_keeps_the_bottom_bar_above_it(monkeypatch) -> None:  # type: i
     overlap["px"] = 12
     edges.update()
     assert margins(mw) == (0, 59, 0, 34) and edges.bottom.insets == {}
+
+
+def test_live_display_preferences_and_keyboard(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from kioku import advanced, screenedges
+
+    mw = Main()
+    mw.pm = SimpleNamespace(meta={})
+    edges = ScreenEdges(mw)
+    mw.pm.meta.update({
+        advanced.DISPLAY_EDGE_MARGIN_KEY: 0,
+        advanced.DISPLAY_BOTTOM_OFFSET_KEY: 20,
+        advanced.DISPLAY_AMOLED_KEY: True,
+        advanced.DISPLAY_ANSWER_PRESET_KEY: "tall",
+    })
+    edges.update()
+    assert edges.bottom.insets == {"bottom": 54}
+    assert "min-height: 56px" in mw.bottomWeb.scripts[-1]
+    assert "night-mode body" not in mw.web.scripts[-1]
+    for web in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+        assert "window.__kiokuEdgeMargin=0;" in web.scripts[-1]
+        assert "html.night-mode" in web.scripts[-1]
+        assert len(web.page().scripts().toList()) == 1
+    count = mw.bottomWeb.adjusted
+    edges.update()
+    assert mw.bottomWeb.adjusted == count
+    mw.bottomWeb.stdHtml("test")
+    assert "min-height: 56px" in mw.bottomWeb.heads[-1]
+    monkeypatch.setattr(screenedges.windows, "keyboard_overlap", lambda w: 240)
+    edges.update()
+    assert margins(mw)[3] == 240 and edges.bottom.insets == {}
+    monkeypatch.setattr(screenedges.windows, "keyboard_overlap", lambda w: 0)
+    mw.bottomWeb.hidden = True
+    edges.update()
+    assert margins(mw)[3] == 34 and edges.bottom.insets == {}
+    mw.bottomWeb.hidden = False
+    mw.pm.meta.clear()
+    edges.update()
+    assert "night-mode" not in mw.bottomWeb.scripts[-1]
+    assert "min-height: 48px" in mw.bottomWeb.scripts[-1]
+    assert edges.bottom.insets == {"bottom": 34}

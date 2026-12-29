@@ -1233,6 +1233,18 @@ def t_bar_sizes():
         yield from fits(bottom, "answer buttons", spare=8)
         buttons = json.loads((yield Js(bottom, page)))[2]
         check(len([b for b in buttons if b[1] > b[0]]) == 4, f"answer buttons: {buttons}")
+        if sys.platform == "android":
+            from kioku import advanced
+
+            prefs = advanced.display_settings(mw.pm.meta)
+            minimum = advanced.ANSWER_HEIGHTS[prefs[advanced.DISPLAY_ANSWER_PRESET_KEY]]
+            probe = """JSON.stringify([window.__kiokuEdgeMargin,
+                Array.from(document.querySelectorAll('#middle button[data-ease]'),
+                b => [b.offsetHeight, b.scrollWidth - b.clientWidth])])"""
+            edge, sizes = json.loads((yield Js(bottom, probe)))
+            check(edge == prefs[advanced.DISPLAY_EDGE_MARGIN_KEY], f"edge margin {edge}")
+            check(len(sizes) == 4 and all(h >= minimum and excess <= 1 for h, excess in sizes),
+                  f"answer targets (height, overflow) {sizes}, minimum {minimum}")
     finally:
         mw.moveToState("deckBrowser")
         col().remove_notes([note.id])

@@ -96,3 +96,25 @@ def platform(tmp_path):
     from kioku import syncserver
 
     syncserver.stop()
+
+
+def pytest_configure(config) -> None:
+    # Load QtWebEngine before any test module constructs a QApplication.
+    import aqt.qt  # noqa: F401
+
+
+def pytest_sessionfinish(session, exitstatus) -> None:
+    # Release Python cycles while Qt is alive, then drain deleteLater()
+    # without running unrelated timers during interpreter shutdown.
+    import gc
+
+    from aqt.qt import QApplication, QCoreApplication, QEvent
+
+    app = QCoreApplication.instance()
+    if app is not None:
+        if isinstance(app, QApplication):
+            for widget in app.topLevelWidgets():
+                if widget.parent() is None:
+                    widget.deleteLater()
+        gc.collect()
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)

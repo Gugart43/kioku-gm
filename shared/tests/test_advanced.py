@@ -453,3 +453,32 @@ def test_background_saved_and_applied(prefs, platform, monkeypatch) -> None:
     group.enabled.setChecked(False)
     assert calls[-1] is False and not advanced.background_wanted(prefs.mw.pm.meta)
     assert "Never" in group.status.text()
+
+
+def test_display_persists_global_options_without_replacing_other_keys(prefs) -> None:
+    import pickle
+
+    pm = prefs.mw.pm
+    pm.meta["existing"] = 17
+    tab = advanced.AdvancedTab(prefs)
+    display = tab.display
+    display.bottom_offset.setValue(20)
+    display.edge_margin.setValue(0)
+    display.answer_preset.setCurrentIndex(display.answer_preset.findData("tall"))
+    display.amoled_black.setChecked(True)
+    saved = pickle.loads(pm.db.scalar("select data from profiles where name='_global'"))
+    assert saved["existing"] == 17
+    assert advanced.display_settings(saved) == {
+        advanced.DISPLAY_EDGE_MARGIN_KEY: 0,
+        advanced.DISPLAY_BOTTOM_OFFSET_KEY: 20,
+        advanced.DISPLAY_AMOLED_KEY: True,
+        advanced.DISPLAY_ANSWER_PRESET_KEY: "tall",
+    }
+
+
+def test_invalid_display_settings_use_defaults() -> None:
+    assert advanced.display_settings({
+        advanced.DISPLAY_EDGE_MARGIN_KEY: None,
+        advanced.DISPLAY_BOTTOM_OFFSET_KEY: "bad",
+        advanced.DISPLAY_ANSWER_PRESET_KEY: [],
+    }) == advanced.display_settings(None)

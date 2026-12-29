@@ -27,7 +27,7 @@ from aqt import gui_hooks
 from aqt.qt import QEvent, QGuiApplication, QObject, QSize, Qt, QTimer, QWidget, sip
 from PyQt6.QtWebEngineCore import QWebEngineScript
 
-from . import windows
+from . import advanced, windows
 
 STYLE_ID = "kioku-edges"
 SIDES = ("left", "right", "bottom")
@@ -50,28 +50,34 @@ def refresh() -> None:
         _instance._schedule()
 
 
-def padding_css(insets: dict[str, int], sides: tuple[str, ...] = SIDES) -> str:
+def padding_css(
+    insets: dict[str, int], sides: tuple[str, ...] = SIDES, extra: str = ""
+) -> str:
     """Padding on <html>, which Anki's pages leave alone (the reviewer's
     bottom bar sets body padding to 0). The properties let a rotation change
     it without reloading the page."""
     rules = " ".join(
         f"padding-{side}: var(--kioku-safe-{side}, {insets.get(side, 0)}px);" for side in sides
     )
-    return f'<style id="{STYLE_ID}">html {{ {rules} }}</style>'
+    return f'<style id="{STYLE_ID}">html {{ {rules} }}{extra}</style>'
 
 
-def _update_js(insets: dict[str, int], sides: tuple[str, ...] = SIDES) -> str:
+def _update_js(
+    insets: dict[str, int], sides: tuple[str, ...] = SIDES, extra: str = "", edge: int = 32
+) -> str:
     """Set the properties on the page shown now, and add the style to pages
     that weren't made with stdHtml (Anki's congrats page)."""
     props = "".join(
         f"s.setProperty('--kioku-safe-{side}', '{insets.get(side, 0)}px');" for side in sides
     )
-    css = padding_css(insets, sides).replace(f'<style id="{STYLE_ID}">', "").replace("</style>", "")
+    css = padding_css(insets, sides, extra).replace(f'<style id="{STYLE_ID}">', "").replace("</style>", "")
     return (
         "(function(){var s=document.documentElement.style;" + props +
-        f"if(!document.getElementById('{STYLE_ID}')){{var e=document.createElement('style');"
-        f"e.id='{STYLE_ID}';e.textContent={css!r};"
-        "(document.head||document.documentElement).appendChild(e);}})();"
+        f"window.__kiokuEdgeMargin={edge};"
+        f"var e=document.getElementById('{STYLE_ID}');"
+        f"if(!e){{e=document.createElement('style');e.id='{STYLE_ID}';"
+        "(document.head||document.documentElement).appendChild(e);}"
+        f"e.textContent={css!r};}})();"
     )
 
 
@@ -83,11 +89,13 @@ class _View:
         self.sides = sides
         self.insets: dict[str, int] = {}
         self.script: Any = None
+        self.extra = ""
+        self.edge = 32
         std_html = web.stdHtml
 
         def with_padding(body: str, *args: Any, **kwargs: Any) -> None:
             # stdHtml(body, css, js, head, context, ...)
-            css_tag = padding_css(self.insets, self.sides)
+            css_tag = padding_css(self.insets, self.sides, self.extra)
             if len(args) >= 3:
                 args = args[:2] + (args[2] + css_tag,) + args[3:]
             else:
@@ -96,12 +104,13 @@ class _View:
 
         web.stdHtml = with_padding
 
-    def set(self, safe: dict[str, int]) -> bool:
+    def set(self, safe: dict[str, int], extra: str = "", edge: int = 32) -> bool:
         insets = {side: safe[side] for side in self.sides if safe[side]}
-        if insets == self.insets:
+        if (insets, extra, edge) == (self.insets, self.extra, self.edge):
             return False
         self.insets = insets
-        js = _update_js(insets, self.sides)
+        self.extra, self.edge = extra, edge
+        js = _update_js(insets, self.sides, extra, edge)
         scripts = self.web.page().scripts()
         if self.script is not None:
             scripts.remove(self.script)
@@ -190,9 +199,25 @@ class ScreenEdges(QObject):
         mw.setContentsMargins(0, safe.top(), 0, bottom)
         self._pad_menu_bar(safe.left(), safe.right())
         sides = {"left": safe.left(), "right": safe.right(), "bottom": safe.bottom()}
-        self.top.set(sides)
-        self.main.set(sides)
-        if self.bottom.set(sides if covered else {**sides, "bottom": 0}) and shown:
+        pm = getattr(mw, "pm", None)
+        prefs = advanced.display_settings(getattr(pm, "meta", None))
+        edge = prefs[advanced.DISPLAY_EDGE_MARGIN_KEY]
+        # Keep the card template's own background and foreground intact.
+        canvas = bars = ""
+        if prefs[advanced.DISPLAY_AMOLED_KEY]:
+            canvas = "html.night-mode { --canvas: #000; background-color: #000; }"
+            bars = canvas + "html.night-mode body { background-color: #000; }"
+        self.top.set(sides, bars, edge)
+        self.main.set(sides, canvas, edge)
+        height = advanced.ANSWER_HEIGHTS[prefs[advanced.DISPLAY_ANSWER_PRESET_KEY]]
+        controls = (
+            "html #middle #ansbut, html #middle button[data-ease] "
+            f"{{ min-height: {height}px; box-sizing: border-box; }}"
+        )
+        # The IME already moves the bar up. Never add reach padding twice.
+        offset = prefs[advanced.DISPLAY_BOTTOM_OFFSET_KEY] if covered else 0
+        bottom_sides = {**sides, "bottom": safe.bottom() + offset if covered else 0}
+        if self.bottom.set(bottom_sides, bars + controls, edge) and shown:
             bar.adjustHeightToFit()
 
     def _pad_menu_bar(self, left: int, right: int) -> None:

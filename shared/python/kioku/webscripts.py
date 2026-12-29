@@ -456,14 +456,18 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "  .tippy-popper { max-width: calc(100vw - 16px) !important; }",
     "  .tippy-popper .tippy-tooltip { min-width: 0 !important; max-width: calc(100vw - 16px) !important; }",
     "  .tippy-popper img { max-width: 100%; height: auto; }",
+    "  .editor-toolbar, .editing-area .toolbar { flex-wrap: wrap; max-width: 100%; overflow-x: auto; }",
+    "}",
     # Medical cards (AnkiMBR v4, Cloze, clinical tables, display MathJax):
     # keep <dialog> / [data-ambr-zoom] lightboxes, nested tables, and inline MathJax intact.
+    "@media (max-width: 600px), (max-width: 960px) and (max-height: 480px) {",
     "  #qa img:not(dialog img):not([data-ambr-zoom] img),"
     " body.card img:not(dialog img):not([data-ambr-zoom] img) { max-width: 100%; height: auto; }",
     "  #qa table:not(table table), body.card table:not(table table) {"
     " display: block; max-width: 100%; overflow-x: auto; box-sizing: border-box; }",
-    "  mjx-container[display=\"true\"] { display: block; max-width: 100%; overflow-x: auto; }",
-    "  .editor-toolbar, .editing-area .toolbar { flex-wrap: wrap; max-width: 100%; overflow-x: auto; }",
+    '  #qa .cloze { overflow-wrap: anywhere; }',
+    '  #qa mjx-container[display="true"], body.card mjx-container[display="true"]'
+    " { display: block; max-width: 100%; overflow-x: auto; }",
     "}",
     # the four answer buttons sit inside #middle table > tr > td > button[data-ease]:
     # flex the row/cells up to 420px (384-411 dp phones, PT-BR labels + 130% zoom)
@@ -473,7 +477,13 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; }",
     "  #middle table td > button[data-ease] { width: 100%; min-width: 0; box-sizing: border-box;"
     " display: flex; flex-direction: column; align-items: center; justify-content: center;"
+    " white-space: normal; overflow-wrap: anywhere; text-align: center;"
     " padding-left: 4px; padding-right: 4px; margin-left: 0; margin-right: 0; }",
+    "}",
+    # At 130% zoom a 384 dp screen has just 295 CSS px. Leave room
+    # for the longer first label (e.g. Novamente) without shrinking fonts.
+    "@media (max-width: 360px) {",
+    "  #middle table tr > td:first-child { flex-grow: 1.45; }",
     "}",
     # a tap leaves :hover on the tapped element until the next tap elsewhere,
     # so the top bar's Decks/Add/Browse/Stats kept their hover border
