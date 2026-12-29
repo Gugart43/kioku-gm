@@ -53,6 +53,8 @@ def test_amoled_css_scopes_and_protects_medical_cards() -> None:
     assert "#qa" not in amoledtheme.AMOLED_CANVAS_CSS
     assert "dialog" not in amoledtheme.AMOLED_CANVAS_CSS
     assert "background-color: #000000 !important;" in amoledtheme.AMOLED_BARS_CSS
+    assert "--kioku-sb-thumb: rgba(238, 241, 245, 0.20);" in amoledtheme.AMOLED_CANVAS_CSS
+    assert "QScrollBar:vertical" in amoledtheme.AMOLED_QSS
 
 
 def test_amoled_wcag_aa_contrast_ratios() -> None:

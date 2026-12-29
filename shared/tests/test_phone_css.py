@@ -58,3 +58,12 @@ def test_answer_feedback_button_css_preserves_geometry() -> None:
     assert "transform: scale(0.96);" in css
     assert "prefers-reduced-motion: reduce" in css
     assert "scale(1." not in css
+
+
+def test_modern_translucent_scrollbars_with_contrast_and_fallback() -> None:
+    css = webscripts.PHONE_CSS
+    assert "scrollbar-width: thin;" in css
+    assert "scrollbar-color: var(--kioku-sb-thumb) transparent;" in css
+    assert "@media (prefers-contrast: more)" in css
+    assert "@supports not (scrollbar-color: auto)" in css
+    assert "body:not(.isMac)::-webkit-scrollbar" in css

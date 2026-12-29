@@ -994,6 +994,10 @@ public class KiokuBridge {
         Page(int id) {
             this.id = id;
             view = new WebView(activity);
+            view.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+            view.setScrollbarFadingEnabled(true);
+            view.setScrollBarFadeDuration(350);
+            view.setScrollBarDefaultDelayBeforeFade(600);
             WebSettings s = view.getSettings();
             s.setJavaScriptEnabled(true);
             s.setDomStorageEnabled(true);

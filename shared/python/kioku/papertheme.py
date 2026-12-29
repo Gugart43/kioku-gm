@@ -85,9 +85,10 @@ PAPER_CANVAS_CSS = (
     " --shadow-inset: rgba(28, 25, 23, 0.07);"
     " --shadow-subtle: rgba(28, 25, 23, 0.05);"
     " --shadow-focus: rgba(0, 78, 184, 0.28);"
-    " --scrollbar-bg: #d5d0c0;"
-    " --scrollbar-bg-hover: #c8c1b0;"
-    " --scrollbar-bg-active: #a89f8d;"
+    " --scrollbar-bg: rgba(68, 64, 60, 0.24);"
+    " --scrollbar-bg-hover: rgba(68, 64, 60, 0.38);"
+    " --scrollbar-bg-active: rgba(68, 64, 60, 0.50);"
+    " --kioku-sb-thumb: rgba(68, 64, 60, 0.24);"
     " --accent-card: #004eb8;"
     " --accent-note: #15803d;"
     " --accent-danger: #b91c1c;"
@@ -192,6 +193,14 @@ PAPER_QSS = (
     "QPushButton:hover { background: #e3dfd2; border-color: #c8c1b0; }\n"
     "QPushButton:pressed { background: #d5d0c0; }\n"
     "QToolTip { background: #fcfaf5; color: #1c1917; border: 1px solid #c8c1b0; }\n"
+    "QScrollBar:vertical { background: transparent; width: 6px; margin: 2px 1px; }\n"
+    "QScrollBar:horizontal { background: transparent; height: 6px; margin: 1px 2px; }\n"
+    "QScrollBar::handle:vertical, QScrollBar::handle:horizontal {"
+    " background: rgba(68, 64, 60, 0.24); border-radius: 3px; min-height: 28px; min-width: 28px; }\n"
+    "QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover { background: rgba(68, 64, 60, 0.38); }\n"
+    "QScrollBar::handle:vertical:pressed, QScrollBar::handle:horizontal:pressed { background: rgba(68, 64, 60, 0.50); }\n"
+    "QScrollBar::add-line, QScrollBar::sub-line { width: 0px; height: 0px; background: none; border: none; }\n"
+    "QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }\n"
 )
 
 _installed = False

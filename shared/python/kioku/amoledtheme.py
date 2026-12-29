@@ -83,9 +83,10 @@ AMOLED_CANVAS_CSS = (
     " --shadow-inset: rgba(0, 0, 0, 0.55);"
     " --shadow-subtle: rgba(0, 0, 0, 0.40);"
     " --shadow-focus: rgba(96, 165, 250, 0.35);"
-    " --scrollbar-bg: #262b36;"
-    " --scrollbar-bg-hover: #353b4a;"
-    " --scrollbar-bg-active: #474f62;"
+    " --scrollbar-bg: rgba(238, 241, 245, 0.20);"
+    " --scrollbar-bg-hover: rgba(238, 241, 245, 0.34);"
+    " --scrollbar-bg-active: rgba(238, 241, 245, 0.48);"
+    " --kioku-sb-thumb: rgba(238, 241, 245, 0.20);"
     " --accent-card: #1d4ed8;"
     " --accent-note: #4ade80;"
     " --accent-danger: #f87171;"
@@ -158,6 +159,14 @@ AMOLED_QSS = (
     "QPushButton:hover { background: #181c24; border-color: #3a4050; }\n"
     "QPushButton:pressed { background: #1c212b; }\n"
     "QToolTip { background: #101216; color: #eef1f5; border: 1px solid #2b303c; }\n"
+    "QScrollBar:vertical { background: transparent; width: 6px; margin: 2px 1px; }\n"
+    "QScrollBar:horizontal { background: transparent; height: 6px; margin: 1px 2px; }\n"
+    "QScrollBar::handle:vertical, QScrollBar::handle:horizontal {"
+    " background: rgba(238, 241, 245, 0.20); border-radius: 3px; min-height: 28px; min-width: 28px; }\n"
+    "QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover { background: rgba(238, 241, 245, 0.34); }\n"
+    "QScrollBar::handle:vertical:pressed, QScrollBar::handle:horizontal:pressed { background: rgba(238, 241, 245, 0.48); }\n"
+    "QScrollBar::add-line, QScrollBar::sub-line { width: 0px; height: 0px; background: none; border: none; }\n"
+    "QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }\n"
 )
 
 

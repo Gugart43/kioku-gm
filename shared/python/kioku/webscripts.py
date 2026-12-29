@@ -424,7 +424,25 @@ def _rule(rule: str) -> str:
 
 
 PHONE_CSS = "".join(_rule(r) for r in (
-    "html { -webkit-text-size-adjust: 100%; }",
+    "html { -webkit-text-size-adjust: 100%; --kioku-sb-thumb: rgba(15, 23, 42, 0.22); }",
+    ".night-mode { --kioku-sb-thumb: rgba(241, 245, 249, 0.20); }",
+    # Modern thin, translucent overlay-friendly scrollbars (replaces Anki's 12px desktop Linux scrollbar)
+    "html, body, body * { scrollbar-width: thin; scrollbar-color: var(--kioku-sb-thumb) transparent; }",
+    "@media (prefers-contrast: more) {"
+    " html { --kioku-sb-thumb: #1c1917 !important; }"
+    " html.night-mode { --kioku-sb-thumb: #ffffff !important; }"
+    "}",
+    "@supports not (scrollbar-color: auto) {"
+    " html, body, body * { scrollbar-width: auto; }"
+    " body:not(.isMac)::-webkit-scrollbar, body:not(.isMac) *::-webkit-scrollbar"
+    " { width: 5px; height: 5px; background: transparent; }"
+    " body:not(.isMac)::-webkit-scrollbar-track, body:not(.isMac) *::-webkit-scrollbar-track"
+    " { background: transparent; }"
+    " body:not(.isMac)::-webkit-scrollbar-corner, body:not(.isMac) *::-webkit-scrollbar-corner"
+    " { background: transparent; }"
+    " body:not(.isMac)::-webkit-scrollbar-thumb, body:not(.isMac) *::-webkit-scrollbar-thumb"
+    " { background: var(--kioku-sb-thumb); border-radius: 999px; min-height: 32px; min-width: 32px; }"
+    "}",
     # add-on columns (Mature/Young, progress bars) made the deck list wider
     # than a phone, and the whole page panned sideways: the list scrolls
     # sideways inside its own box instead. It is the containing block of

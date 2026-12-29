@@ -86,6 +86,8 @@ def test_paper_css_scopes_and_protects_medical_cards() -> None:
         ("html:not(.night-mode) body.card:not(.nightMode):not(.night_mode)", "background-color: #f7f4ec !important;")
     ]
     assert "background-color: #f1ede2 !important;" in papertheme.PAPER_BARS_CSS
+    assert "--kioku-sb-thumb: rgba(68, 64, 60, 0.24);" in papertheme.PAPER_CANVAS_CSS
+    assert "QScrollBar:vertical" in papertheme.PAPER_QSS
 
 
 def test_paper_wcag_aa_contrast_ratios() -> None:
