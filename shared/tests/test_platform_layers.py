@@ -168,7 +168,13 @@ def test_ios_menu_bar_rows_and_key_commands(ios) -> None:
     from PyQt6.QtWidgets import QApplication
 
     app = QApplication.instance() or QApplication([])  # noqa: F841
-    menubar = importlib.import_module("ios_kioku_platform.menubar")
+    # This fixture emulates UIKit. Linux runners also need a stand-in for
+    # the Objective-C runtime while importing the shortcut mapping.
+    from unittest.mock import patch
+
+    with patch("ctypes.CDLL") as load:
+        menubar = importlib.import_module("ios_kioku_platform.menubar")
+    load.assert_called_once_with("/usr/lib/libobjc.dylib")
 
     def command(shortcut: str, context=None):  # type: ignore[no-untyped-def]
         action = QAction("x")

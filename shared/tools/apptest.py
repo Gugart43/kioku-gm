@@ -43,9 +43,11 @@ REPORTS = os.path.join(ROOT, "build", "test-reports")
 
 
 def versions() -> dict[str, str]:
-    """shared/versions.env, with KIOKU_FLAVOR=rwkv shared/rwkv.env over it
-    (Kioku RWKV, a separate app)."""
-    files = ["versions.env"] + (["rwkv.env"] if os.environ.get("KIOKU_FLAVOR") == "rwkv" else [])
+    """Read the selected app's ID so tests never open a different profile."""
+    files = ["versions.env"]
+    flavor = os.environ.get("KIOKU_FLAVOR")
+    if flavor in ("rwkv", "a57"):
+        files.append(f"{flavor}.env")
     out = {}
     for name in files:
         with open(os.path.join(ROOT, "shared", name), encoding="utf8") as f:

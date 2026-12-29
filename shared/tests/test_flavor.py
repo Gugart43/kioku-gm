@@ -44,9 +44,26 @@ def test_regular_app_has_no_flavor() -> None:
     assert flavor_scheme(None) == "kioku"
 
 
+def test_a57_uses_regular_core_and_separate_storage() -> None:
+    a57, regular = env("a57"), env("")
+    for key in ("ANKI_TAG", "ANKI_PY_VERSION", "QT_VERSION", "PYTHON_FULL_VERSION"):
+        assert a57[key] == regular[key]
+    assert "ANKI_REPO" not in a57 and "ANKI_WHEELS" not in a57
+    assert a57["KIOKU_APP_ID"] == "io.ankidesk.kioku.a57"
+    assert a57["KIOKU_APK_NAME"] == "Kioku-A57"
+
+
 def test_rwkv_app_values_reach_python(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    values = env("rwkv")
-    assert values["KIOKU_APP_ID"] == "io.ankidesk.kioku.rwkv"
+    assert env("rwkv")["KIOKU_APP_ID"] == "io.ankidesk.kioku.rwkv"
+    _check_scheme(tmp_path, "rwkv")
+
+
+def test_a57_app_values_reach_python(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    _check_scheme(tmp_path, "a57")
+
+
+def _check_scheme(tmp_path, flavor: str) -> None:  # type: ignore[no-untyped-def]
+    values = env(flavor)
     # the step of prepare_site.sh that writes kioku_flavor.py
     with open(os.path.join(SHARED, "tools", "prepare_site.sh"), encoding="utf8") as f:
         step = re.search(r'^if \[ -n "\$\{KIOKU_FLAVOR:-\}" \]; then\n.*?^fi\n', f.read(), re.M | re.S)
@@ -54,7 +71,7 @@ def test_rwkv_app_values_reach_python(tmp_path) -> None:  # type: ignore[no-unty
     subprocess.run(
         ["bash", "-euc", step[0]], env={**values, "SITE": str(tmp_path)}, check=True
     )
-    assert flavor_scheme(str(tmp_path)) == values["KIOKU_SCHEME"] == "kioku-rwkv"
+    assert flavor_scheme(str(tmp_path)) == values["KIOKU_SCHEME"] == f"kioku-{flavor}"
 
 
 def test_both_apps_run_the_same_python_and_qt() -> None:
@@ -73,3 +90,15 @@ def test_packaging_replaces_what_it_expects() -> None:
         assert 'android:targetPackage="io.ankidesk.kioku"' in f.read()
     with open(os.path.join(ROOT, "ios/src/Info.plist.in"), encoding="utf8") as f:
         assert "<string>${KIOKU_SCHEME}</string>" in f.read()
+
+
+def test_device_runner_targets_selected_package() -> None:
+    for flavor in ("", "rwkv", "a57"):
+        app_id = env(flavor).get("KIOKU_APP_ID", "io.ankidesk.kioku")
+        result = subprocess.run(
+            [sys.executable, "-c", "import apptest; print(apptest.APP_ID)"],
+            cwd=os.path.join(SHARED, "tools"),
+            env={**os.environ, "KIOKU_FLAVOR": flavor},
+            check=True, capture_output=True, text=True,
+        )
+        assert result.stdout.strip() == app_id

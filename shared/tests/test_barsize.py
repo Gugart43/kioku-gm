@@ -84,6 +84,7 @@ BOTTOM = """<center id=outer><table id=innertable width=100% cellspacing=0 cellp
 <td align=end valign=top class=stat><button>More</button></td></tr></table></center>"""
 SHOW_ANSWER = ("<table cellpadding=0><tr><td class=stat2 align=center><button id=ansbut>Show Answer"
                "<span class=stattxt>1 + 2 + 3</span></button></td></tr></table>")
+ANSWER_WIDTHS = (295, 316, 320, 360, 375, 384, 393, 411, 430)
 ANSWERS = "<center><table cellpadding=0 cellspacing=0><tr>" + "".join(
     f"<td align=center><button data-ease={i}>{t}<span class=nobold>&lt;10m</span></button></td>"
     for i, t in enumerate(("Again", "Hard", "Good", "Easy"), 1)
@@ -129,7 +130,7 @@ def pages() -> dict:
         "review": {"html": bottom, "width": 360, "read": READ, "steps": [
             "0", _middle(SHOW_ANSWER), _middle(ANSWERS), _middle(SHOW_ANSWER)]},
     }
-    for width in (320, 360, 375, 393, 430):
+    for width in ANSWER_WIDTHS:
         job[f"answers {width}"] = {"html": bottom, "width": width, "read": READ, "steps": [_middle(ANSWERS)]}
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QTWEBENGINE_DISABLE_SANDBOX": "1"}
     env.pop("PYTHONPATH", None)
@@ -165,7 +166,7 @@ def test_contents_that_grow_with_the_bar_stop_asking(pages) -> None:  # type: ig
     assert sum(len(step["asked"]) for step in pages["tall"]) == 10
 
 
-@pytest.mark.parametrize("width", [320, 360, 375, 393, 430])
+@pytest.mark.parametrize("width", ANSWER_WIDTHS)
 def test_answer_buttons_fit(pages, width: int) -> None:  # type: ignore[no-untyped-def]
     step = pages[f"answers {width}"][0]
     buttons = step["buttons"]

@@ -483,7 +483,10 @@ PHONE_CSS = "".join(_rule(r) for r in (
     # At 130% zoom a 384 dp screen has just 295 CSS px. Leave room
     # for the longer first label (e.g. Novamente) without shrinking fonts.
     "@media (max-width: 360px) {",
-    "  #middle table tr > td:first-child { flex-grow: 1.45; }",
+    # Grid distributes the fractional remainder across all columns. Flex
+    # rounding let the last button extend beyond 320px by 1/64px.
+    "  #middle table tr { display: grid; grid-auto-flow: column;"
+    " grid-template-columns: minmax(0, 1.45fr); grid-auto-columns: minmax(0, 1fr); }",
     "}",
     # a tap leaves :hover on the tapped element until the next tap elsewhere,
     # so the top bar's Decks/Add/Browse/Stats kept their hover border

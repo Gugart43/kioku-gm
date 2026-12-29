@@ -33,6 +33,17 @@ def test_finds_imports_inside_functions(tmp_path) -> None:
     assert kioku_modules.needed_modules(str(tmp_path / "launch.py"), str(shared)) == ["a", "b", "c"]
 
 
+def test_package_relative_imports(tmp_path) -> None:
+    launch = tmp_path / "launch.py"
+    launch.write_text("from kioku import a\nfrom . import outside\n")
+    shared = tmp_path / "kioku"
+    shared.mkdir()
+    (shared / "a.py").write_text("from . import b as helper\n")
+    (shared / "b.py").write_text("from .c import func\n")
+    (shared / "c.py").write_text("from . import a\n")
+    assert kioku_modules.needed_modules(str(launch), str(shared)) == ["a", "b", "c"]
+
+
 def test_missing_module_fails_the_build(tmp_path) -> None:
     (tmp_path / "launch.py").write_text("from kioku import gone\n")
     (tmp_path / "kioku").mkdir()

@@ -10,7 +10,7 @@
 #   APK as a workflow artifact; give a tag to attach it to that
 #   release too (the release must exist).
 #
-# Every run builds two separate apps, each in its own job: Kioku and Kioku RWKV
+# Standard runs build two separate apps, each in its own job: Kioku and Kioku RWKV
 # (shared/rwkv.env); by hand, one of them can be chosen. Kioku RWKV is attached
 # to releases only, never kept as a workflow artifact: it contains the RWKV
 # models, which have their own terms (aqt/rwkv_inference/WEIGHTS-NOTICE.md in
@@ -27,7 +27,7 @@ name: Android APK
 
 on:
   push:
-    # On the A57 branch, opt into a regular debug APK with [a57-apk].
+    # On the A57 branch, opt into an isolated debug APK with [a57-apk].
     branches: [main, feat/openspec-a57-ux-ui]
     paths: ["android/**", "shared/**", ".github/workflows/android.yml"]
   workflow_dispatch:
@@ -37,9 +37,9 @@ on:
         required: false
         default: ""
       flavor:
-        description: "App to build: Kioku (regular), Kioku RWKV (rwkv) or both"
+        description: "App to build (a57 is a separate debug app and requires an empty tag)"
         type: choice
-        options: ["both", "regular", "rwkv"]
+        options: ["both", "regular", "rwkv", "a57"]
         default: "both"
   # release.yml: builds for the draft release of a tag
   workflow_call:
@@ -88,12 +88,13 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           source shared/versions.env
-          uv python install "$PYTHON_VERSION"
+          uv python install "$PYTHON_FULL_VERSION"
+          export PYTHON="$(uv python find "$PYTHON_FULL_VERSION")"
           bash shared/tests/run.sh -q
 
   apk:
     if: github.event_name != 'push' || github.ref != 'refs/heads/feat/openspec-a57-ux-ui' || contains(github.event.head_commit.message, '[a57-apk]')
-    name: ${{ matrix.flavor == 'rwkv' && 'Kioku RWKV' || 'Kioku' }}
+    name: ${{ matrix.flavor == 'a57' && 'Kioku A57' || matrix.flavor == 'rwkv' && 'Kioku RWKV' || 'Kioku' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
@@ -101,19 +102,25 @@ jobs:
       fail-fast: false
       matrix:
         # both, unless one was chosen by hand
-        flavor: ${{ fromJSON(((github.event_name == 'push' && github.ref == 'refs/heads/feat/openspec-a57-ux-ui') || inputs.flavor == 'regular') && '["regular"]' || inputs.flavor == 'rwkv' && '["rwkv"]' || '["regular","rwkv"]') }}
+        flavor: ${{ fromJSON(((github.event_name == 'push' && github.ref == 'refs/heads/feat/openspec-a57-ux-ui') || inputs.flavor == 'a57') && '["a57"]' || inputs.flavor == 'regular' && '["regular"]' || inputs.flavor == 'rwkv' && '["rwkv"]' || '["regular","rwkv"]') }}
     env:
       NDK_VERSION: "28.2.13676358"
-      KIOKU_FLAVOR: ${{ matrix.flavor == 'rwkv' && 'rwkv' || '' }}
+      KIOKU_FLAVOR: ${{ matrix.flavor != 'regular' && matrix.flavor || '' }}
       # the APK's name: as tools/build.sh writes it, and as released
-      BUILT: ${{ matrix.flavor == 'rwkv' && 'Kioku-RWKV' || 'Kioku' }}
-      NAME: ${{ matrix.flavor == 'rwkv' && 'Kioku-RWKV-Android' || 'Kioku-Android' }}
+      BUILT: ${{ matrix.flavor == 'a57' && 'Kioku-A57' || matrix.flavor == 'rwkv' && 'Kioku-RWKV' || 'Kioku' }}
+      NAME: ${{ matrix.flavor == 'a57' && 'Kioku-A57-Android' || matrix.flavor == 'rwkv' && 'Kioku-RWKV-Android' || 'Kioku-Android' }}
       SUMS: ${{ matrix.flavor == 'rwkv' && 'SHA256SUMS-rwkv-android.txt' || 'SHA256SUMS-android.txt' }}
     defaults:
       run:
         working-directory: android
     steps:
       - uses: actions/checkout@v4
+
+      - name: Reject release tags on validation builds
+        if: matrix.flavor == 'a57' && inputs.tag != ''
+        run: |
+          echo "::error::Select a57 with an empty release tag."
+          exit 1
 
       - name: Free disk space
         run: |
@@ -186,7 +193,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Signing key
-        if: github.event_name != 'push' || github.ref != 'refs/heads/feat/openspec-a57-ux-ui'
+        if: matrix.flavor != 'a57'
         env:
           TAG: ${{ steps.version.outputs.tag }}
           KEYSTORE_BASE64: ${{ secrets.KIOKU_KEYSTORE_BASE64 }}
@@ -223,6 +230,18 @@ jobs:
           (cd dist && sha256sum ./*.apk > "$SUMS")
           ls -l dist
 
+      - name: Verify the A57 package before upload
+        if: matrix.flavor == 'a57'
+        run: |
+          cd dist
+          sha256sum --check "$SUMS"
+          apk=$(find . -maxdepth 1 -name '*.apk' -print)
+          tools="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/a57-badging.txt"
+          grep -F "package: name='io.ankidesk.kioku.a57'" "$RUNNER_TEMP/a57-badging.txt"
+          grep -E "^native-code: +'arm64-v8a'[[:space:]]*$" "$RUNNER_TEMP/a57-badging.txt"
+
       - name: Build log
         if: failure()
         run: |
@@ -232,12 +251,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.flavor != 'rwkv'
         with:
-          name: Kioku-Android-${{ steps.version.outputs.version }}
+          name: ${{ env.NAME }}-${{ steps.version.outputs.version }}
           path: android/dist/
           compression-level: 0
 
       - name: Attach to the release
-        if: steps.version.outputs.tag != ''
+        if: matrix.flavor != 'a57' && steps.version.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}

@@ -21,12 +21,17 @@ LAUNCHER = os.path.join(HERE, "..", "rootfs-overlay", "share", "ankidx", "launch
 SHARED = os.path.join(HERE, "..", "..", "shared", "python", "kioku")
 
 
-def imported_kioku_modules(path: str) -> set[str]:
+def imported_kioku_modules(path: str, *, in_package: bool = False) -> set[str]:
     with open(path, encoding="utf-8") as f:
         tree = ast.parse(f.read(), path)
     found: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+        if isinstance(node, ast.ImportFrom) and in_package and node.level == 1:
+            if node.module:
+                found.add(node.module.split(".")[0])
+            else:
+                found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             if node.module == "kioku":
                 found.update(alias.name for alias in node.names)
             elif node.module.startswith("kioku."):
@@ -49,7 +54,7 @@ def needed_modules(launcher: str = LAUNCHER, shared: str = SHARED) -> list[str]:
         if not os.path.isfile(path):
             raise SystemExit(f"kioku.{name} is imported but {path} doesn't exist")
         seen.add(name)
-        todo.extend(imported_kioku_modules(path) - seen)
+        todo.extend(imported_kioku_modules(path, in_package=True) - seen)
     return sorted(seen)
 
 
