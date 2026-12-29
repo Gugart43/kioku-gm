@@ -461,11 +461,13 @@ PHONE_CSS = "".join(_rule(r) for r in (
     # Medical cards (AnkiMBR v4, Cloze, clinical tables, display MathJax):
     # keep <dialog> / [data-ambr-zoom] lightboxes, nested tables, and inline MathJax intact.
     "@media (max-width: 600px), (max-width: 960px) and (max-height: 480px) {",
-    "  #qa img:not(dialog img):not([data-ambr-zoom] img),"
-    " body.card img:not(dialog img):not([data-ambr-zoom] img) { max-width: 100%; height: auto; }",
+    "  #qa img:not(dialog img):not([data-ambr-zoom]):not([data-ambr-zoom] img),"
+    " body.card img:not(dialog img):not([data-ambr-zoom]):not([data-ambr-zoom] img)"
+    " { max-width: 100%; height: auto; }",
     "  #qa table:not(table table), body.card table:not(table table) {"
     " display: block; max-width: 100%; overflow-x: auto; box-sizing: border-box; }",
-    '  #qa .cloze { overflow-wrap: anywhere; }',
+    "  #qa .cloze, body.card .cloze { overflow-wrap: anywhere; }",
+    "  #qa mjx-container, body.card mjx-container { max-width: 100%; overflow-x: auto; vertical-align: middle; }",
     '  #qa mjx-container[display="true"], body.card mjx-container[display="true"]'
     " { display: block; max-width: 100%; overflow-x: auto; }",
     "}",
@@ -474,7 +476,7 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "@media (max-width: 420px) {",
     "  #middle table { width: 100%; }",
     "  #middle table tr { display: flex; gap: 4px; justify-content: center; }",
-    "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; }",
+    "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; padding: 0; }",
     "  #middle table td > button[data-ease] { width: 100%; min-width: 0; box-sizing: border-box;"
     " display: flex; flex-direction: column; align-items: center; justify-content: center;"
     " white-space: normal; overflow-wrap: anywhere; text-align: center;"

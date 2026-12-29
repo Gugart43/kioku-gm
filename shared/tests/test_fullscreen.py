@@ -147,4 +147,9 @@ def test_zero_edge_margin_and_zoom(monkeypatch) -> None:
     swipe(17);
     if (hits !== 2) throw Error('zoom not applied');
     """
-    subprocess.run(["node", "-e", js], check=True)
+    subprocess.run(["node", "-e", js], timeout=15, check=True)
+
+
+def test_default_prevented_clears_swipe_start() -> None:
+    """A57-01: defaultPrevented touchend must clear start so the next touchend cannot fire."""
+    assert "if (e.defaultPrevented) { start = null; return; }" in fullscreen.SWIPE_RIGHT

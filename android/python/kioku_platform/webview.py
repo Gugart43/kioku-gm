@@ -102,7 +102,7 @@ class _FollowHost(QObject):
         return QRect(self._host.mapTo(self._host.window(), QPoint(0, 0)), self._host.size())
 
     def eventFilter(self, obj: QObject | None, event: QEvent | None) -> bool:
-        if event is None:
+        if event is None or sip.isdeleted(self._host) or sip.isdeleted(self._container):
             return False
         kind = event.type()
         if kind in (QEvent.Type.Resize, QEvent.Type.Move) and obj in self._chain:
@@ -133,6 +133,8 @@ class _FollowHost(QObject):
     def _place(self) -> None:
         self._timer.stop()
         self._stop_watching()
+        if sip.isdeleted(self._host) or sip.isdeleted(self._container):
+            return
         self._container.setGeometry(self._host.rect())
         self._shown = self._host_rect()
 
@@ -184,7 +186,7 @@ class WebView:
     def set_user_scripts(self, scripts: list[tuple[str, int, bool]]) -> None:
         self._scripts = list(scripts)
         if self._zoom != 1.0:
-            host_w = self._host.width() if self._host is not None else 0
+            host_w = self._host_width()
             scripts = [*scripts, (zoom_js(self._zoom, host_w), AT_DOCUMENT_END, True)]
         bridge.call(
             "webview.scripts",
@@ -266,7 +268,7 @@ class WebView:
         if factor <= 0 or factor == self._zoom:
             return
         self._zoom = factor
-        host_w = self._host.width() if self._host is not None else 0
+        host_w = self._host_width()
         self.set_user_scripts(self._scripts)
         self.evaluate(zoom_js(factor, host_w), None)
 
@@ -284,6 +286,14 @@ class WebView:
 
     # Hosting ---------------------------------------------------------------
 
+    def _host_width(self) -> int:
+        if self._host is None:
+            return 0
+        if sip.isdeleted(self._host):
+            self._host = None
+            return 0
+        return self._host.width()
+
     def _discard_container(self) -> None:
         container = self._container
         self._container = None
@@ -294,6 +304,8 @@ class WebView:
 
     def attach(self, widget: QWidget) -> None:
         """Embed the Android view into the widget through a foreign window."""
+        if sip.isdeleted(widget):
+            return
         if self._host is widget and self._container is not None and not sip.isdeleted(self._container):
             self._container.show()
             return
@@ -310,7 +322,12 @@ class WebView:
             return
         # Qt retains the original WId to recreate the platform window. Keep
         # the JNI reference alive until this particular QWindow is destroyed.
-        window.destroyed.connect(lambda: _kioku_android.release_view_handle(handle))
+        try:
+            window.destroyed.connect(lambda: _kioku_android.release_view_handle(handle))
+        except Exception:
+            _kioku_android.release_view_handle(handle)
+            window.deleteLater()
+            raise
         try:
             container = QWidget.createWindowContainer(window, widget)
         except Exception:

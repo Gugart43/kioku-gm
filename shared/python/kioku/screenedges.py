@@ -178,15 +178,16 @@ class ScreenEdges(QObject):
         mw = self.mw
         if sip.isdeleted(mw) or sip.isdeleted(mw.bottomWeb):
             return
+        from aqt.qt import QMargins
+
         handle = mw.windowHandle()
-        if handle is None or not hasattr(handle, "safeAreaMargins"):
-            return  # Qt keeps the window inside the safe area until then
-        if not self.watching:
+        has_safe = handle is not None and hasattr(handle, "safeAreaMargins")
+        if has_safe and not self.watching:
             self.watching = True
             mw.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
             if hasattr(handle, "safeAreaMarginsChanged"):
                 handle.safeAreaMarginsChanged.connect(self._schedule)
-        safe = handle.safeAreaMargins()
+        safe = handle.safeAreaMargins() if has_safe else QMargins(0, 0, 0, 0)
         bar = mw.bottomWeb
         # Anki "hides" the bar by shrinking it to 1 px (`hidden`)
         covered = not bar.isHidden() and not getattr(bar, "hidden", False)

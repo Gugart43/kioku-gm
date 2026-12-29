@@ -9,12 +9,12 @@ from pathlib import Path
 
 
 def test_a57_layouts() -> None:
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QTWEBENGINE_DISABLE_SANDBOX="1")
     subprocess.run([sys.executable, __file__], env=env, timeout=45, check=True)
 
 
 def measure() -> None:
-    from PyQt6.QtCore import QEventLoop
+    from PyQt6.QtCore import QEventLoop, QTimer
     from PyQt6.QtWebEngineWidgets import QWebEngineView
     from PyQt6.QtWidgets import QApplication
 
@@ -53,10 +53,12 @@ def measure() -> None:
         loop = QEventLoop()
         view.loadFinished.connect(loop.quit)
         view.setHtml(html)
+        QTimer.singleShot(10000, loop.quit)
         loop.exec()
         view.loadFinished.disconnect(loop.quit)
         result = []
         view.page().runJavaScript(probe, lambda data: (result.append(data), loop.quit()))
+        QTimer.singleShot(10000, loop.quit)
         loop.exec()
         assert result == [[width, width, 4, True, True]], (width, result)
     view.close()

@@ -30,7 +30,8 @@ def test_viewport_sets_the_classes() -> None:
 
 def test_medical_cards_and_touch_targets_are_scoped() -> None:
     css = webscripts.PHONE_CSS
-    assert "#qa img:not(dialog img):not([data-ambr-zoom] img)" in css
+    assert "#qa img:not(dialog img):not([data-ambr-zoom]):not([data-ambr-zoom] img)" in css
+    assert "body.card .cloze" in css
     assert "#qa table:not(table table)" in css
     assert 'mjx-container[display="true"]' in css
     assert "#middle table td > button[data-ease]" in css

@@ -81,3 +81,10 @@ def test_a57_active_selectors_and_bubble_phase() -> None:
     assert ",.cloze," not in script
     assert "e.defaultPrevented" in script
     assert "capture: false" in script
+
+
+def test_dialog_lightbox_and_default_prevented_clear() -> None:
+    """A57-01/A57-02: AnkiMBR <dialog>/[data-ambr-zoom] excluded and stale start cleared."""
+    script = hidebars.TAP_CARD
+    assert "dialog,[data-ambr-zoom]" in script
+    assert "if (e.defaultPrevented) { start = null; return; }" in script

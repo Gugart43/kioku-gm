@@ -104,3 +104,17 @@ def test_bridge_error_preserves_current_container(android_view, monkeypatch):
     view.close()
     app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert native.release_view_handle.call_args_list == [call(102), call(101)]
+
+
+def test_deleted_host_does_not_crash_zoom_or_scripts(android_view):
+    _, native, view = android_view
+    host = QWidget()
+    view.attach(host)
+    sip.delete(host)
+    # Must not raise RuntimeError on deleted QWidget host
+    view.set_zoom(1.3)
+    view.set_user_scripts([])
+    view.attach(host)
+    assert view._host is None
+    view.close()
+    native.release_view_handle.assert_called_once_with(101)

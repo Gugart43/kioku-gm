@@ -16,14 +16,15 @@ trap 'rm -rf -- "$work"' EXIT
 store="$work/key.jks"
 if [[ -n ${KEYSTORE_BASE64:-} ]]; then
     [[ -n ${KEYSTORE_PASSWORD:-} && -n ${KEY_ALIAS:-} ]] || fail "Missing keystore password or alias."
-    printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store" || fail "Invalid Base64 keystore."
+    printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$store" || fail "Invalid Base64 keystore."
     [[ -s "$store" ]] || fail "Empty keystore."
     unset KEYSTORE_BASE64
     export KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
     mode=persistent
 else
     [[ -z ${KEYSTORE_PASSWORD:-}${KEY_ALIAS:-}${KEY_PASSWORD:-} ]] || fail "Incomplete signing configuration."
-    [[ -z ${TAG:-} && ${REQUIRE_SIGNING:-false} != true ]] || fail "Persistent signing key required."
+    req=${REQUIRE_SIGNING:-false}
+    [[ -z ${TAG:-} && ${req,,} != true && $req != 1 ]] || fail "Persistent signing key required."
     echo "::warning::Temporary debug signature. A later build may require a separate installation."
     export KEYSTORE_PASSWORD=android KEY_PASSWORD=android
     KEY_ALIAS=androiddebugkey

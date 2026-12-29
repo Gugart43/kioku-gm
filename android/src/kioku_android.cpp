@@ -134,11 +134,15 @@ static void native_unlock_ui(JNIEnv *, jclass) {
 static void native_answer_ui(JNIEnv *, jclass) {
     using AnswerFn = void (*)();
     static std::atomic<AnswerFn> cached{nullptr};
+    static std::atomic<bool> looked_up{false};
     AnswerFn answer = cached.load(std::memory_order_acquire);
-    if (!answer) {
+    if (!answer && !looked_up.exchange(true, std::memory_order_acq_rel)) {
         void *plugin = dlopen("libplugins_platforms_qtforandroid_" KIOKU_ANDROID_ABI ".so",
                               RTLD_NOW | RTLD_NOLOAD);
         void *f = dlsym(plugin ? plugin : RTLD_DEFAULT, "kioku_answer_ui_thread");
+        if (plugin) {
+            dlclose(plugin);
+        }
         if (f) {
             answer = reinterpret_cast<AnswerFn>(f);
             cached.store(answer, std::memory_order_release);
@@ -168,6 +172,7 @@ static PyObject *py_call(PyObject *, PyObject *args) {
         QJniObject::fromString(QString::fromUtf8(json)).object<jstring>());
     if (env.checkAndClearExceptions()) {
         __android_log_print(ANDROID_LOG_WARN, "Kioku", "JNI exception in KiokuBridge.call(%s)", method);
+        result = QStringLiteral("{\"error\":\"JNI exception in KiokuBridge.call\"}");
     } else if (r.isValid()) {
         result = r.toString();
     }
@@ -181,12 +186,12 @@ static PyObject *py_view_handle(PyObject *, PyObject *args) {
     if (!PyArg_ParseTuple(args, "i", &id)) {
         return nullptr;
     }
+    QJniEnvironment env;
     QJniObject view = QJniObject::callStaticObjectMethod(
         BRIDGE, "getView", "(I)Landroid/view/View;", jint(id));
-    if (!view.isValid()) {
+    if (env.checkAndClearExceptions() || !view.isValid()) {
         Py_RETURN_NONE;
     }
-    QJniEnvironment env;
     jobject global = env->NewGlobalRef(view.object());
     return PyLong_FromVoidPtr(global);
 }

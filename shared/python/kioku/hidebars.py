@@ -29,7 +29,7 @@ TAP_CARD = r"""
     var ACTIVE = "a,button,input,textarea,select,label,summary,audio,video,"
         + "[onclick],[contenteditable=''],[contenteditable=true],[role=button],"
         + '[role=link],details,canvas,[tabindex]:not([tabindex="-1"]),'
-        + ".cloze[onclick],.cloze[role=button]";
+        + ".cloze[onclick],.cloze[role=button],dialog,[data-ambr-zoom]";
     document.addEventListener("touchstart", function (e) {
         var t = e.touches[0];
         moved = false;
@@ -39,7 +39,8 @@ TAP_CARD = r"""
     document.addEventListener("scroll", function () { moved = true; },
         {passive: true, capture: true});
     document.addEventListener("touchend", function (e) {
-        if (!start || e.touches.length || e.defaultPrevented) return;
+        if (!start || e.touches.length) return;
+        if (e.defaultPrevented) { start = null; return; }
         var t = e.changedTouches[0];
         var near = Math.abs(t.clientX - start[0]) < 10 && Math.abs(t.clientY - start[1]) < 10;
         var quick = Date.now() - start[2] < 500;

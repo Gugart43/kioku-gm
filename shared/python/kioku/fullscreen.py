@@ -62,7 +62,8 @@ SWIPE_RIGHT = r"""
     document.addEventListener("scroll", function () { scrolled = true; },
         {passive: true, capture: true});
     document.addEventListener("touchend", function (e) {
-        if (!start || e.touches.length || e.defaultPrevented) return;
+        if (!start || e.touches.length) return;
+        if (e.defaultPrevented) { start = null; return; }
         var t = e.changedTouches[0];
         var dx = t.clientX - start[0], dy = t.clientY - start[1];
         var quick = Date.now() - start[2] < 800;
