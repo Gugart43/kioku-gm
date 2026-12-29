@@ -27,7 +27,7 @@ from aqt import gui_hooks
 from aqt.qt import QColor, QEvent, QGuiApplication, QObject, QSize, Qt, QTimer, QWidget, sip
 from PyQt6.QtWebEngineCore import QWebEngineScript
 
-from . import advanced, papertheme, windows
+from . import advanced, amoledtheme, papertheme, windows
 
 STYLE_ID = "kioku-edges"
 SIDES = ("left", "right", "bottom")
@@ -36,7 +36,22 @@ EVENTS = (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Hide)
 _instance: ScreenEdges | None = None
 
 
-AMOLED_CANVAS_CSS = "html.night-mode { --canvas: #000; background-color: #000; }"
+AMOLED_CANVAS_CSS = amoledtheme.AMOLED_CANVAS_CSS
+
+
+def _sync_system_bars(light: bool) -> None:
+    """Sync Android status/navigation bar icon contrast with Anki's active theme."""
+    try:
+        import kioku_platform
+    except Exception:
+        return
+    setter = getattr(kioku_platform, "set_system_bars_light", None)
+    if setter is None:
+        return
+    try:
+        setter(bool(light))
+    except Exception:
+        pass
 
 
 def _is_night_mode() -> bool:
@@ -76,7 +91,7 @@ def _apply_surface_to_webview(web_content: Any, context: Any) -> None:
     night = _is_night_mode()
     page = web.page() if web is not None and hasattr(web, "page") else None
     if prefs[advanced.DISPLAY_AMOLED_KEY]:
-        web_content.head += f'<style id="kioku-amoled">{AMOLED_CANVAS_CSS}</style>'
+        web_content.head += f'<style id="kioku-amoled">{amoledtheme.AMOLED_WEBVIEW_CSS}</style>'
         if night and page is not None and hasattr(page, "setBackgroundColor"):
             page.setBackgroundColor(QColor("#000000"))
     if prefs[advanced.DISPLAY_PAPER_KEY] and not night:
@@ -90,6 +105,8 @@ _apply_amoled_to_webview = _apply_surface_to_webview
 
 def _on_theme_did_change(*_args: Any) -> None:
     papertheme.on_theme_did_change()
+    if _instance is not None and not sip.isdeleted(_instance):
+        _instance._system_bars_light = None
     refresh()
 
 
@@ -253,6 +270,7 @@ class ScreenEdges(QObject):
                 self.corners[corner] = spacer
         self.watching = False
         self._pending = False
+        self._system_bars_light: bool | None = None
         mw.installEventFilter(self)
         mw.bottomWeb.installEventFilter(self)
         im = QGuiApplication.inputMethod()
@@ -307,8 +325,9 @@ class ScreenEdges(QObject):
         amoled = prefs[advanced.DISPLAY_AMOLED_KEY]
         paper = prefs[advanced.DISPLAY_PAPER_KEY]
         if amoled:
-            canvas += AMOLED_CANVAS_CSS
-            bars += AMOLED_CANVAS_CSS + "html.night-mode body { background-color: #000; }"
+            canvas += amoledtheme.AMOLED_CANVAS_CSS
+            bars += amoledtheme.AMOLED_BARS_CSS
+            bottom_extra += amoledtheme.AMOLED_CONTROLS_CSS
         if paper:
             canvas += papertheme.PAPER_CANVAS_CSS
             bars += papertheme.PAPER_BARS_CSS
@@ -324,7 +343,11 @@ class ScreenEdges(QObject):
         self.main.set_native_background(native_bg)
         self.bottom.set_native_background(native_bg)
         paper_active = mode == "paper"
-        papertheme.sync_qt_theme(mw, paper_active)
+        papertheme.sync_qt_surface(mw, mode)
+        light_bars = mode in ("light", "paper")
+        if light_bars != self._system_bars_light:
+            self._system_bars_light = light_bars
+            _sync_system_bars(light_bars)
         self.top.set(sides, bars, edge, paper=paper_active)
         self.main.set(sides, canvas, edge, paper=paper_active)
         height = advanced.ANSWER_HEIGHTS[prefs[advanced.DISPLAY_ANSWER_PRESET_KEY]]

@@ -33,6 +33,7 @@ __all__ = [
     "save_path",
     "screenshot",
     "set_cookie",
+    "set_system_bars_light",
     "sync_server_running",
     "tts_player",
     "watch_gamepads",
@@ -343,6 +344,13 @@ def _on_sync_stop(event: dict) -> None:
     from kioku import syncserver
 
     threading.Thread(target=syncserver.stop, name="syncserver-stop", daemon=True).start()
+
+
+def set_system_bars_light(light: bool) -> None:
+    """Match Android status/navigation bar icon contrast to Anki's active theme."""
+    from . import bridge
+
+    bridge.call("systemBars.appearance", light=bool(light))
 
 
 def screenshot(path: str) -> str:

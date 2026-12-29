@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Looper;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
@@ -48,6 +49,8 @@ public class KiokuActivity extends QtActivity {
     private static boolean qtStarted;
     /** This process's KiokuActivity exists: Android hasn't destroyed it. */
     static volatile boolean alive;
+    /** Explicit light/dark system bar icon override from Anki's active theme. */
+    private volatile Boolean systemBarsLightOverride;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -89,6 +92,17 @@ public class KiokuActivity extends QtActivity {
         applyEdgeToEdge(getResources().getConfiguration());
     }
 
+    void setSystemBarsLight(boolean light) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            runOnUiThread(() -> setSystemBarsLight(light));
+            return;
+        }
+        systemBarsLightOverride = light;
+        if (!isFinishing() && !isDestroyed()) {
+            applyEdgeToEdge(getResources().getConfiguration());
+        }
+    }
+
     private void applyEdgeToEdge(Configuration config) {
         Window window = getWindow();
         if (window == null) {
@@ -105,10 +119,13 @@ public class KiokuActivity extends QtActivity {
         if (controller == null) {
             return;
         }
-        boolean night = config != null
-                && (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        controller.setAppearanceLightStatusBars(!night);
-        controller.setAppearanceLightNavigationBars(!night);
+        Boolean override = systemBarsLightOverride;
+        boolean light = override != null
+                ? override
+                : !(config != null
+                        && (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+        controller.setAppearanceLightStatusBars(light);
+        controller.setAppearanceLightNavigationBars(light);
     }
 
     @Override

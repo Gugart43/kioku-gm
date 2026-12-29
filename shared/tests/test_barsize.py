@@ -72,6 +72,12 @@ READ = """JSON.stringify({asked: window.asked.splice(0),
     height: document.documentElement.offsetHeight,
     min: document.body.style.minHeight,
     room: document.documentElement.clientWidth,
+    ans: (function () {
+        var b = document.getElementById('ansbut');
+        if (!b) return null;
+        var r = b.getBoundingClientRect();
+        return [r.left, r.right, r.width];
+    })(),
     buttons: [...document.querySelectorAll('[data-ease]')].map(b => {
         var r = b.getBoundingClientRect(); return [r.left, r.right]; })})"""
 
@@ -84,7 +90,7 @@ BOTTOM = """<center id=outer><table id=innertable width=100% cellspacing=0 cellp
 <td align=end valign=top class=stat><button>More</button></td></tr></table></center>"""
 SHOW_ANSWER = ("<table cellpadding=0><tr><td class=stat2 align=center><button id=ansbut>Show Answer"
                "<span class=stattxt>1 + 2 + 3</span></button></td></tr></table>")
-ANSWER_WIDTHS = (295, 316, 320, 360, 375, 384, 393, 411, 430)
+ANSWER_WIDTHS = (295, 316, 320, 360, 375, 384, 393, 411, 430, 432, 450)
 ANSWERS = "<center><table cellpadding=0 cellspacing=0><tr>" + "".join(
     f"<td align=center><button data-ease={i}>{t}<span class=nobold>&lt;10m</span></button></td>"
     for i, t in enumerate(("Again", "Hard", "Good", "Easy"), 1)
@@ -132,6 +138,8 @@ def pages() -> dict:
     }
     for width in ANSWER_WIDTHS:
         job[f"answers {width}"] = {"html": bottom, "width": width, "read": READ, "steps": [_middle(ANSWERS)]}
+    for width in (360, 384, 411, 432, 450):
+        job[f"question {width}"] = {"html": bottom, "width": width, "read": READ, "steps": [_middle(SHOW_ANSWER)]}
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QTWEBENGINE_DISABLE_SANDBOX": "1"}
     env.pop("PYTHONPATH", None)
     run = subprocess.run([sys.executable, "-c", PAGES], input=json.dumps(job), text=True,
@@ -173,6 +181,15 @@ def test_answer_buttons_fit(pages, width: int) -> None:  # type: ignore[no-untyp
     assert len(buttons) == 4 and step["room"] == width
     assert buttons[0][0] >= 0 and buttons[-1][1] <= width, buttons
     assert all(a[1] < b[0] for a, b in zip(buttons, buttons[1:])), buttons
+
+
+@pytest.mark.parametrize("width", (360, 384, 411, 432, 450))
+def test_show_answer_button_is_wide_and_centered(pages, width: int) -> None:  # type: ignore[no-untyped-def]
+    step = pages[f"question {width}"][0]
+    left, right, btn_w = step["ans"]
+    assert step["room"] == width
+    assert btn_w >= min(width - 28, 340), (width, step["ans"])
+    assert abs(left - (width - right)) <= 2, (width, step["ans"])
 
 
 class Bar:

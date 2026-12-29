@@ -139,3 +139,20 @@ def test_close_waits_for_container_destruction_before_webview_destroy(android_vi
     view.close()
     app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert len([c for c in native.call.call_args_list if c.args and c.args[0] == "webview.destroy"]) == 1
+
+
+def test_android_system_bars_appearance_bridge_contract():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    activity = (root / "android/package/src/io/ankidesk/kioku/KiokuActivity.java").read_text(encoding="utf8")
+    bridge_java = (root / "android/package/src/io/ankidesk/kioku/KiokuBridge.java").read_text(encoding="utf8")
+    platform_py = (root / "android/python/kioku_platform/__init__.py").read_text(encoding="utf8")
+
+    assert "void setSystemBarsLight(boolean light)" in activity
+    assert "systemBarsLightOverride" in activity
+    assert "controller.setAppearanceLightStatusBars(light);" in activity
+    assert 'case "systemBars.appearance":' in bridge_java
+    assert "setSystemBarsLight(a.getBoolean(\"light\"))" in bridge_java
+    assert '"set_system_bars_light"' in platform_py
+    assert 'bridge.call("systemBars.appearance", light=bool(light))' in platform_py

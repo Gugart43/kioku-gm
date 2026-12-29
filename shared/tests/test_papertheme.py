@@ -65,36 +65,53 @@ def test_paper_css_scopes_and_protects_medical_cards() -> None:
     for css in (papertheme.PAPER_CANVAS_CSS, papertheme.PAPER_BARS_CSS, papertheme.PAPER_CONTROLS_CSS):
         assert ":has(" not in css
         assert "$" not in css
-        for decl in re.findall(r"filter\s*:[^;{}]+", css):
+        for decl in re.findall(r"(?<![a-z-])filter\s*:[^;{}]+", css):
             assert "brightness(" in decl or "none" in decl
         selectors = [m.group(1).strip() for m in re.finditer(r"([^{}]+)\{[^}]*\}", css)]
         assert selectors
         for sel in selectors:
             for part in sel.split(","):
                 assert "html:not(.night-mode)" in part, part
-    # Main canvas CSS must never force body, #qa, or img filters
+    # Main canvas CSS must never force #qa, dialog, or img filters; the only
+    # allowed body rule is the surgical light-mode body.card backdrop rule.
     assert "filter:" not in papertheme.PAPER_CANVAS_CSS
-    assert "body" not in papertheme.PAPER_CANVAS_CSS
     assert "#qa" not in papertheme.PAPER_CANVAS_CSS
     assert "dialog" not in papertheme.PAPER_CANVAS_CSS
+    body_rules = [
+        (m.group(1).strip(), m.group(2).strip())
+        for m in re.finditer(r"([^{}]+)\{([^}]*)\}", papertheme.PAPER_CANVAS_CSS)
+        if "body" in m.group(1)
+    ]
+    assert body_rules == [
+        ("html:not(.night-mode) body.card:not(.nightMode):not(.night_mode)", "background-color: #f7f4ec !important;")
+    ]
+    assert "background-color: #f1ede2 !important;" in papertheme.PAPER_BARS_CSS
 
 
 def test_paper_wcag_aa_contrast_ratios() -> None:
     paper_bg = _hex_to_rgb(papertheme.PAPER_BG)
+    panel_bg = _hex_to_rgb(papertheme.PAPER_PANEL)
+    elev_bg = _hex_to_rgb(papertheme.PAPER_PANEL_ELEVATED)
     bars_bg = _hex_to_rgb(papertheme.PAPER_BARS_BG)
 
     assert _contrast(_hex_to_rgb(papertheme.PAPER_TEXT), paper_bg) >= 7.0
     assert _contrast(_hex_to_rgb(papertheme.PAPER_TEXT_SECONDARY), paper_bg) >= 7.0
     assert _contrast(_hex_to_rgb(papertheme.PAPER_TEXT_MUTED), paper_bg) >= 4.5
+    assert _contrast(_hex_to_rgb(papertheme.PAPER_TEXT_FAINT), panel_bg) >= 4.5
+    assert _contrast(_hex_to_rgb(papertheme.PAPER_TEXT_FAINT), elev_bg) >= 4.5
     assert _contrast(_hex_to_rgb(papertheme.PAPER_ACCENT), paper_bg) >= 4.5
+    assert _contrast(_hex_to_rgb("#ffffff"), _hex_to_rgb(papertheme.PAPER_ACCENT_START)) >= 4.5
     assert _contrast(_hex_to_rgb("#ffffff"), _hex_to_rgb(papertheme.PAPER_ACCENT)) >= 7.0
 
-    # Review buttons over tinted #f1ede2 bottom bar must all meet WCAG AA (>= 4.5:1)
-    assert _contrast(_hex_to_rgb("#004eb8"), _blend((0, 78, 184), 0.12, bars_bg)) >= 4.5
-    assert _contrast(_hex_to_rgb("#b91c1c"), _blend((185, 28, 28), 0.10, bars_bg)) >= 4.5
-    assert _contrast(_hex_to_rgb("#92400e"), _blend((146, 64, 14), 0.10, bars_bg)) >= 4.5
-    assert _contrast(_hex_to_rgb("#166534"), _blend((21, 128, 61), 0.10, bars_bg)) >= 4.5
-    assert _contrast(_hex_to_rgb("#004eb8"), _blend((0, 78, 184), 0.10, bars_bg)) >= 4.5
+    # .stattxt & .review-count over #f1ede2 bottom bar must pass WCAG AA
+    assert _contrast(_hex_to_rgb(papertheme.PAPER_TEXT_SECONDARY), bars_bg) >= 7.0
+    assert _contrast(_hex_to_rgb(papertheme.PAPER_OK_TEXT), bars_bg) >= 4.5
+
+    # Review ease buttons over tinted #f1ede2 bottom bar must all meet WCAG AA (>= 4.5:1)
+    assert _contrast(_hex_to_rgb("#b91c1c"), _blend((185, 28, 28), 0.11, bars_bg)) >= 4.5
+    assert _contrast(_hex_to_rgb("#92400e"), _blend((146, 64, 14), 0.11, bars_bg)) >= 4.5
+    assert _contrast(_hex_to_rgb("#166534"), _blend((21, 128, 61), 0.11, bars_bg)) >= 4.5
+    assert _contrast(_hex_to_rgb("#004eb8"), _blend((0, 78, 184), 0.11, bars_bg)) >= 4.5
 
 
 def test_paper_qt_palette_apply_idempotent_and_restores(monkeypatch) -> None:

@@ -254,7 +254,8 @@ def test_paper_and_amoled_native_background_and_cleanup(monkeypatch) -> None:  #
             assert w.page().backgroundColor().name() == "#f7f4ec"
             assert "#f7f4ec" in w.scripts[-1]
             assert len(w.page().scripts().toList()) == 1
-        assert "html:not(.night-mode) body" not in mw.web.scripts[-1]
+        assert "html:not(.night-mode) body {" not in mw.web.scripts[-1]
+        assert "body.card:not(.nightMode):not(.night_mode)" in mw.web.scripts[-1]
         # Idempotent update must not re-measure bottomWeb
         adjusted = mw.bottomWeb.adjusted
         edges.update()
@@ -293,7 +294,49 @@ def test_paper_and_amoled_native_background_and_cleanup(monkeypatch) -> None:  #
             assert w.page().backgroundColor().name() == "#f5f5f5"
             assert "#f7f4ec" not in w.scripts[-1]
     finally:
-        papertheme.sync_qt_theme(mw, False, force=True)
+        papertheme.sync_qt_surface(mw, "light", force=True)
+
+
+def test_system_bars_icon_contrast_syncs_and_deduplicates(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import sys
+    from types import SimpleNamespace
+
+    from kioku import advanced, papertheme, screenedges
+
+    calls: list[bool] = []
+    fake_platform = SimpleNamespace(set_system_bars_light=lambda light: calls.append(light))
+    monkeypatch.setitem(sys.modules, "kioku_platform", fake_platform)
+
+    mw = Main()
+    mw.pm = SimpleNamespace(meta={
+        advanced.DISPLAY_PAPER_KEY: True,
+        advanced.DISPLAY_AMOLED_KEY: True,
+    })
+    night = {"on": False}
+    monkeypatch.setattr(screenedges, "_is_night_mode", lambda: night["on"])
+    try:
+        edges = ScreenEdges(mw)
+        # Light + Paper -> dark icons on light bars (light=True)
+        assert calls == [True]
+        # Repeated update with same mode must not spam JNI
+        edges.update()
+        assert calls == [True]
+        # Night + AMOLED -> light icons on dark bars (light=False)
+        night["on"] = True
+        edges.update()
+        assert calls == [True, False]
+        # theme_did_change resets instance cache and re-syncs
+        monkeypatch.setattr(screenedges, "_instance", edges)
+        screenedges._on_theme_did_change()
+        edges.update()
+        assert calls == [True, False, False]
+        # Back to Light normal (no Paper) -> light=True
+        night["on"] = False
+        mw.pm.meta.clear()
+        edges.update()
+        assert calls == [True, False, False, True]
+    finally:
+        papertheme.sync_qt_surface(mw, "light", force=True)
 
 
 def test_secondary_webview_surface_hook_respects_night_mode(monkeypatch) -> None:  # type: ignore[no-untyped-def]

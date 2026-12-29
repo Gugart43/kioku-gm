@@ -495,6 +495,11 @@ public class KiokuBridge {
                     tts.stop();
                 }
                 break;
+            case "systemBars.appearance":
+                if (activity instanceof KiokuActivity) {
+                    ((KiokuActivity) activity).setSystemBarsLight(a.getBoolean("light"));
+                }
+                break;
             default:
                 Log.w(TAG, "unknown call " + method);
         }

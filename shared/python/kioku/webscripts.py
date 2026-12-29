@@ -434,9 +434,11 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "$deck_table { display: block; position: relative; width: fit-content; max-width: 100%; box-sizing: border-box; overflow-x: auto; margin: 0 auto; }",
     "$deck_html { overflow-x: hidden; overflow-x: clip; }",
     "@media (max-width: 600px) {",
-    "  $deck_table { padding: 0.5rem 0.625rem; max-width: 100%; }",
+    "  $deck_table { padding: 0.5rem 0.625rem; max-width: 100%;"
+    " border-radius: var(--border-radius-medium, 14px);"
+    " box-shadow: var(--kioku-deck-shadow, 0 2px 8px rgba(0, 0, 0, 0.08)); }",
     "  $deck_table .decktd { min-width: 6em; max-width: calc(100vw - 13em); }",
-    "  $deck_table .count { min-width: 2em; }",
+    "  $deck_table .count { min-width: 2em; font-variant-numeric: tabular-nums; }",
     "  $deck_table td, $deck_table th { padding-left: 4px !important; padding-right: 4px !important; }",
     "  $deck_table td:last-child, $deck_table th:last-child { padding-right: 8px !important; }",
     "  $deck_body { margin-left: 0.5em; margin-right: 0.5em; }",
@@ -446,7 +448,7 @@ PHONE_CSS = "".join(_rule(r) for r in (
     # ran off both sides of the screen. Add-on buttons (right-tray) covered
     # Sync. Links and add-on buttons share one row, or wrap to a second one
     "  $toolbar_header { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; }",
-    "  .header > .toolbar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; max-width: 100%; }",
+    "  .header > .toolbar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; flex: 1 1 auto; max-width: 100%; }",
     "  .header > .toolbar .hitem { padding-left: 6px; padding-right: 6px; gap: 4px; border-radius: 8px; }",
     "  body.fancy .header > .toolbar .hitem:first-child { padding-left: 8px; }",
     "  body.fancy .header > .toolbar .hitem:last-child { padding-right: 8px; }",
@@ -517,12 +519,13 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "#middle #ansbut > .stattxt {"
     " display: block; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.8; }",
     # the four answer buttons sit inside #middle table > tr > td > button[data-ease]:
-    # flex the row/cells up to 420px (384-411 dp phones, PT-BR labels + 130% zoom)
-    "@media (max-width: 420px) {",
-    "  #middle table { width: 100%; }",
-    "  #middle table tr { display: flex; gap: 6px; padding: 0 6px; box-sizing: border-box; justify-content: center; }",
+    # flex the row/cells up to 583px (matches Anki's reviewer-bottom.scss hiding Edit/More,
+    # covering 384-450 dp phones like Galaxy A57 5G as well as 130% zoom)
+    "@media (max-width: 583px) {",
+    "  #middle table, #middle table tbody { display: block; width: 100%; }",
+    "  #middle table tr { display: flex; width: 100%; gap: 6px; padding: 0 6px; box-sizing: border-box; justify-content: center; }",
     "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; }",
-    "  #middle table td > #ansbut { width: 100%; max-width: 360px; margin-left: auto; margin-right: auto; box-sizing: border-box; }",
+    "  #middle table td > #ansbut { width: calc(100% - 12px); max-width: 380px; margin-left: auto; margin-right: auto; box-sizing: border-box; }",
     "  #middle table td > button[data-ease] { width: 100%; min-width: 0; box-sizing: border-box;"
     " display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;"
     " white-space: normal; overflow-wrap: anywhere; text-align: center;"
@@ -540,15 +543,25 @@ PHONE_CSS = "".join(_rule(r) for r in (
     # so the top bar's Decks/Add/Browse/Stats/Sync kept their hover/focus border
     "@media (hover: none) {",
     "  .header .hitem:hover, .header .hitem:focus { border-color: transparent; }",
+    "  html body.fancy .header > .toolbar .hitem:hover,"
+    " html body.fancy .header > .toolbar .hitem:focus { border-color: transparent; background: transparent; }",
     "}",
     # Material 3 touch targets; #ansbut matches [data-ease] so answer bar never exceeds question bar
     "@media (pointer: coarse) {",
-    "  #outer > #header { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 6px; padding: 4px 8px; box-sizing: border-box; }",
+    "  #outer > #header { display: block; width: 100%; padding: 6px 10px; box-sizing: border-box; }",
+    "  #outer > #header tbody, #outer > #header tr { display: block; width: 100%; }",
+    "  #outer > #header td {"
+    " display: flex; flex-wrap: nowrap; justify-content: center; align-items: stretch;"
+    " gap: 8px; width: 100%; padding: 0; box-sizing: border-box; }",
     "  #outer > #header button {"
-    " flex: 1 1 0; min-width: 0; font-size: 14px; line-height: 1.2; white-space: normal;"
-    " min-height: 48px; box-sizing: border-box; padding: 6px 8px; margin: 0; }",
+    " flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 1.2; white-space: normal;"
+    " min-height: 48px; box-sizing: border-box; padding: 8px 10px; margin: 0; }",
     "  .header > .toolbar .hitem { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }",
     "  #ansbut, [data-ease] { min-height: 48px; box-sizing: border-box; }",
+    "  #middle #ansbut { min-width: 240px; }",
+    "}",
+    "@media (pointer: coarse) and (max-width: 320px) {",
+    "  #outer > #header td { flex-wrap: wrap; }",
     "}",
 ))
 
