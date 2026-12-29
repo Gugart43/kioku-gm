@@ -40,6 +40,18 @@ def test_other_changes_are_followed(android) -> None:  # type: ignore[no-untyped
         assert windows._available() == avail
 
 
+def test_android_one_handed_samsung_keyboard_reduces_available_area(android, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # Galaxy A57 5G (411x842 dp): Samsung One-Handed Keyboard is ~75% wide, docked at bottom
+    from aqt.qt import QRectF
+
+    monkeypatch.setattr(windows, "_keyboard_rect", lambda w=None: QRectF(103.0, 520.0, 308.0, 322.0))
+    free = windows._above_keyboard(REST)
+    assert free == QRect(0, 0, 411, 520)
+    # Floating keyboard not docked at bottom leaves dialogs alone
+    monkeypatch.setattr(windows, "_keyboard_rect", lambda w=None: QRectF(40.0, 300.0, 308.0, 260.0))
+    assert windows._above_keyboard(REST) == REST
+
+
 def test_fill_is_not_the_available_geometry(android) -> None:  # type: ignore[no-untyped-def]
     # Qt resizes maximized windows, and windows exactly as large as the
     # available geometry, along with it

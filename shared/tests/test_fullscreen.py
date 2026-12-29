@@ -102,3 +102,14 @@ def test_swipe_off(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(aqt, "mw", MainWindow(True), raising=False)
     assert fullscreen._on_message((False, None), fullscreen.COMMAND, None) == (True, None)
     assert shown == []
+
+
+def test_a57_edge_margin_and_interactive_guards() -> None:
+    """BF4-04: zoom-normalized edge exclusion, interactive targets, bubble touchend."""
+    script = fullscreen.SWIPE_RIGHT
+    assert "__kiokuEdgeMargin" in script
+    assert "__kiokuZoom" in script
+    assert 'input[type="range"]' in script
+    assert "canvas" in script
+    assert "e.defaultPrevented" in script
+    assert "capture: false" in script

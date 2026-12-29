@@ -363,3 +363,28 @@ def test_message_box_text_stays_inside(manager, monkeypatch) -> None:  # type: i
     app.processEvents()
     label = box.findChild(QLabel, "qt_msgbox_label")
     assert label.geometry().right() < box.width()
+
+
+def test_a57_portrait_and_landscape_safe_areas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Galaxy A57 5G portrait (384x842) and landscape (892x411) safe-area layouts."""
+    a57_portrait = QRect(0, 0, 384, 842)
+    a57_landscape = QRect(0, 0, 892, 411)
+    safe = {"rect": a57_portrait, "margins": QMargins(0, 32, 0, 24)}
+    monkeypatch.setattr(windows.sys, "platform", "android")
+    monkeypatch.setattr(windows, "_available", lambda: QRect(safe["rect"]))
+    monkeypatch.setattr(windows, "_safe_area", lambda _w: QMargins(safe["margins"]))
+    mgr = windows.WindowManager(app)
+    try:
+        w = shown(window(kioku_hide_titlebar=True))
+        assert w.size() == a57_portrait.size()
+        assert margins(w) == (0, 32, 0, 24)
+        safe["rect"] = a57_landscape
+        safe["margins"] = QMargins(32, 0, 0, 24)
+        w.resize(a57_landscape.size())
+        app.processEvents()
+        assert w.size() == a57_landscape.size()
+    finally:
+        app.removeEventFilter(mgr)
+        for top in QApplication.topLevelWidgets():
+            top.close()
+        mgr.deleteLater()

@@ -73,8 +73,8 @@ class _FollowHost(QObject):
     the frame time to reach the screen; SHRINK_LATEST_MS is the longest
     wait. Growing covers only what the view will draw: at once."""
 
-    SHRINK_DELAY_MS = 300
-    SHRINK_LATEST_MS = 1000
+    SHRINK_DELAY_MS = 32
+    SHRINK_LATEST_MS = 150
 
     def __init__(self, host: QWidget, container: QWidget) -> None:
         super().__init__(container)
@@ -173,6 +173,7 @@ class WebView:
         self._callbacks: dict[int, Callable[[Any], None] | None] = {}
         self._container: QWidget | None = None
         self._host: QWidget | None = None
+        self._view_handle: int | None = None
         self._scripts: list[tuple[str, int, bool]] = []
         self._zoom = 1.0
         bridge.call("webview.create", id=self.id)
@@ -183,7 +184,8 @@ class WebView:
     def set_user_scripts(self, scripts: list[tuple[str, int, bool]]) -> None:
         self._scripts = list(scripts)
         if self._zoom != 1.0:
-            scripts = [*scripts, (zoom_js(self._zoom), AT_DOCUMENT_END, True)]
+            host_w = self._host.width() if self._host is not None else 0
+            scripts = [*scripts, (zoom_js(self._zoom, host_w), AT_DOCUMENT_END, True)]
         bridge.call(
             "webview.scripts",
             id=self.id,
@@ -264,8 +266,9 @@ class WebView:
         if factor <= 0 or factor == self._zoom:
             return
         self._zoom = factor
+        host_w = self._host.width() if self._host is not None else 0
         self.set_user_scripts(self._scripts)
-        self.evaluate(zoom_js(factor), None)
+        self.evaluate(zoom_js(factor, host_w), None)
 
     def set_pinch_zoom(self, on: bool) -> None:
         """Two-finger zoom (GitHub issue #44). Android's WebView zooms only
@@ -281,6 +284,15 @@ class WebView:
 
     # Hosting ---------------------------------------------------------------
 
+    def _release_view_handle(self) -> None:
+        handle = self._view_handle
+        if handle is None:
+            return
+        self._view_handle = None
+        release = getattr(_kioku_android, "release_view_handle", None)
+        if release is not None:
+            release(handle)
+
     def attach(self, widget: QWidget) -> None:
         """Embed the Android view into the widget through a foreign window."""
         if self._host is widget and self._container is not None:
@@ -288,8 +300,13 @@ class WebView:
         handle = _kioku_android.view_handle(self.id)
         if handle is None:
             return
+        self._view_handle = handle
         window = QWindow.fromWinId(handle)
         container = QWidget.createWindowContainer(window, widget)
+        # QAndroidPlatformForeignWindow retains its own QJniObject global ref
+        # once created; release our temporary JNI global ref strictly after.
+        if window.handle() is not None:
+            self._release_view_handle()
         _FollowHost(widget, container)
         container.show()
         # kioku.windows keeps dialogs above the on-screen keyboard and
@@ -310,6 +327,10 @@ class WebView:
 
     def close(self) -> None:
         _views.pop(self.id, None)
+        self._callbacks.clear()
+        self._release_view_handle()
+        self._container = None
+        self._host = None
         bridge.call("webview.destroy", id=self.id)
 
     # Events from KiokuBridge -------------------------------------------------

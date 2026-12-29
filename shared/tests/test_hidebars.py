@@ -71,3 +71,13 @@ def test_script_only_on_the_reviewer() -> None:
     assert content.head == ""
     hidebars._add_tap(content, Reviewer.__new__(Reviewer))
     assert hidebars.COMMAND in content.head and "closest(ACTIVE)" in content.head
+
+
+def test_a57_active_selectors_and_bubble_phase() -> None:
+    """BF4-03: medical Cloze spans remain tappable unless interactive; bubble touchend."""
+    script = hidebars.TAP_CARD
+    for sel in ("[role=link]", "details", "canvas", ".cloze[onclick]", ".cloze[role=button]"):
+        assert sel in script
+    assert ",.cloze," not in script
+    assert "e.defaultPrevented" in script
+    assert "capture: false" in script

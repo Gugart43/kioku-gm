@@ -26,3 +26,12 @@ def test_viewport_sets_the_classes() -> None:
     for selector in webscripts._MARKED.values():
         for name in re.findall(r"\.(kioku-[\w-]+)", selector):
             assert f'"{name}"' in webscripts.VIEWPORT, name
+
+
+def test_medical_cards_and_touch_targets_are_scoped() -> None:
+    css = webscripts.PHONE_CSS
+    assert "#qa img:not(dialog img):not([data-ambr-zoom] img)" in css
+    assert "#qa table:not(table table)" in css
+    assert 'mjx-container[display="true"]' in css
+    assert "#middle table td > button[data-ease]" in css
+    assert "#ansbut, [data-ease] { min-height: 48px;" in css

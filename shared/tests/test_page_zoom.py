@@ -56,3 +56,19 @@ def test_ios_page_has_no_width() -> None:
 def test_page_limits_scale_along() -> None:
     own = "width=device-width, initial-scale=1, maximum-scale=2"
     assert _viewports([1.5], android=True, own=own)[0] == "width=240, initial-scale=1.5, maximum-scale=3"
+
+
+def test_android_zero_outer_width_uses_host_fallback() -> None:
+    code = (
+        "global.window = global; window.kiokuAndroid = {}; window.outerWidth = 0;"
+        "window.addEventListener = () => {};"
+        "const attrs = {};"
+        "const meta = {content: 'width=device-width, initial-scale=1',"
+        " getAttribute: (k) => k in attrs ? attrs[k] : null,"
+        " setAttribute: (k, v) => { attrs[k] = v; }};"
+        "global.document = {head: {}, querySelector: () => meta};"
+        f"{webscripts.zoom_js(1.3, fallback_width=411)};"
+        "console.log(meta.content);"
+    )
+    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout.strip()
+    assert out == "width=316, initial-scale=1.3"
