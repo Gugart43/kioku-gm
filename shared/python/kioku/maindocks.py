@@ -31,7 +31,7 @@ class MainDocks(QObject):
     reader opens tools below its own controls) or splits again (▼)."""
 
     NARROW = 600
-    TITLE = 28
+    TITLE = 40
 
     def __init__(self, window: QMainWindow) -> None:
         super().__init__(window)

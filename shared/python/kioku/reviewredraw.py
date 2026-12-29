@@ -49,7 +49,13 @@ class _Watcher(QObject):
     def __init__(self, mw: Any) -> None:
         super().__init__(mw)
         self.mw = mw
+        self._pending = False
         QApplication.instance().installEventFilter(self)
+
+    def _schedule(self) -> None:
+        if not self._pending:
+            self._pending = True
+            QTimer.singleShot(0, self.refresh)
 
     def eventFilter(self, obj: QObject | None, evt: QEvent | None) -> bool:
         if (
@@ -58,11 +64,13 @@ class _Watcher(QObject):
             and isinstance(obj, QWidget)
             and obj.isWindow()
             and obj is not self.mw
+            and obj.property(OWN_MARGINS) is not None
         ):
-            QTimer.singleShot(0, self.refresh)
+            self._schedule()
         return False
 
     def refresh(self) -> None:
+        self._pending = False
         mw = self.mw
         if sip.isdeleted(mw) or mw.state != "review" or covering_window(mw) is not None:
             return
@@ -70,6 +78,8 @@ class _Watcher(QObject):
 
 
 def apply() -> None:
+    if getattr(Reviewer.refresh_if_needed, "_kioku_redraw", False):
+        return
     original = Reviewer.refresh_if_needed
     original_op_executed = Reviewer.op_executed
 
@@ -81,6 +91,7 @@ def apply() -> None:
     def op_executed(self: Reviewer, changes: Any, handler: object | None, focused: bool) -> bool:
         return original_op_executed(self, changes, handler, covering_window(self.mw) is None)
 
+    refresh_if_needed._kioku_redraw = True  # type: ignore[attr-defined]
     Reviewer.refresh_if_needed = refresh_if_needed  # type: ignore[method-assign]
     Reviewer.op_executed = op_executed  # type: ignore[method-assign]
     gui_hooks.main_window_did_init.append(lambda: _Watcher(aqt.mw))

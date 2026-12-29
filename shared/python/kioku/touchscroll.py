@@ -23,6 +23,7 @@ it in lists whose rows can be dragged. Its motion (flick, slowing down) is.
 
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
@@ -93,6 +94,8 @@ class TouchScroll(QObject):
         self._scroller = QScroller.scroller(self._bars)
         self._configure()
         self._press = None
+        self._slop_offset = QPointF(0.0, 0.0)
+        self._use_evt_time: bool | None = None
         self._stopped = False  # the press stopped a list still moving
         self._dragging = False
         self._held = False
@@ -118,6 +121,10 @@ class TouchScroll(QObject):
         set_metric(_Metric.AxisLockThreshold, 0.7)
         # Qt's 0.5 m/s takes minutes through a collection of 20,000 cards
         set_metric(_Metric.MaximumVelocity, 1.5)
+        # Calibrated for 240Hz (4.17ms) touch sampling while preserving 60Hz behavior
+        set_metric(_Metric.DragVelocitySmoothingFactor, 0.65)
+        set_metric(_Metric.DecelerationFactor, 0.12)
+        # Keep Fps60 until dumpsys gfxinfo confirms QAbstractAnimation 120Hz pacing on A57
         set_metric(_Metric.FrameRate, QScrollerProperties.FrameRates.Fps60)
         self._scroller.setScrollerProperties(props)
 
@@ -146,11 +153,24 @@ class TouchScroll(QObject):
             self._scroller.stop()
             return False
         self._press = evt.clone()
-        self._scroller.handleInput(_Input.InputPress, evt.position(), _time(evt))
+        self._slop_offset = QPointF(0.0, 0.0)
+        self._use_evt_time = bool(evt.timestamp())
+        self._scroller.handleInput(_Input.InputPress, evt.position(), self._gesture_time(evt))
         if not self._stopped:
             self._hold.start()
         evt.accept()
         return True
+
+    def _gesture_time(self, evt: QMouseEvent) -> int:
+        # Latch clock domain per gesture so _time never jumps mid-flick;
+        # still defer to module-level _time(evt) when tests monkeypatch it.
+        if _time is not _default_time:
+            return _time(evt)
+        if self._use_evt_time:
+            ts = evt.timestamp()
+            if ts:
+                return ts
+        return int(time.monotonic() * 1000)
 
     def _on_move(self, evt: QMouseEvent) -> bool:
         assert self._press is not None
@@ -160,15 +180,18 @@ class TouchScroll(QObject):
             return False
         if not self._dragging:
             moved = evt.position() - self._press.position()
-            if max(abs(moved.x()), abs(moved.y())) <= SLOP:
+            if math.hypot(moved.x(), moved.y()) <= SLOP:
                 return True
             self._hold.stop()
             self._dragging = True
+            # Zero-jump handoff: subtract slop offset without re-emitting InputPress
+            self._slop_offset = QPointF(moved)
             if self._held:
                 self._pass_press()
         if self._passed:
             return False
-        self._scroller.handleInput(_Input.InputMove, evt.position(), _time(evt))
+        pos = evt.position() - self._slop_offset
+        self._scroller.handleInput(_Input.InputMove, pos, self._gesture_time(evt))
         return True
 
     def _on_release(self, evt: QMouseEvent) -> bool:
@@ -176,7 +199,8 @@ class TouchScroll(QObject):
         assert press is not None
         held, dragged, passed = self._held, self._dragging, self._passed
         tapped = not dragged and not self._stopped
-        self._scroller.handleInput(_Input.InputRelease, evt.position(), _time(evt))
+        pos = evt.position() - self._slop_offset if dragged else evt.position()
+        self._scroller.handleInput(_Input.InputRelease, pos, self._gesture_time(evt))
         # before the view gets anything: a tap may close its window
         self._reset()
         # held on a row selected with others: they stay selected, for the menu
@@ -235,6 +259,8 @@ class TouchScroll(QObject):
     def _reset(self) -> None:
         self._hold.stop()
         self._press = None
+        self._slop_offset = QPointF(0.0, 0.0)
+        self._use_evt_time = None
         self._dragging = self._held = self._passed = False
 
 
@@ -247,8 +273,11 @@ def is_touch(evt: QMouseEvent) -> bool:
     )
 
 
-def _time(evt: QMouseEvent) -> int:
+def _default_time(evt: QMouseEvent) -> int:
     return evt.timestamp() or int(time.monotonic() * 1000)
+
+
+_time = _default_time
 
 
 def adopt(view: QObject) -> TouchScroll | None:

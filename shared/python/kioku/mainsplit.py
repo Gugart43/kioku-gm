@@ -17,19 +17,29 @@ class MainSplit(QObject):
     button on the handle that expands the panel or splits again."""
 
     NARROW = 600
-    HANDLE = 28
+    HANDLE = 36
 
     def __init__(self, splitter: QSplitter) -> None:
         super().__init__(splitter)
         self.splitter = splitter
-        self.min_widths: dict[int, int] = {}
+        self.min_widths: dict[QWidget, int] = {}
         self.handle_width = splitter.handleWidth()
         self.stacked: bool | None = None
         self.expanded = False
+        self._pending = False
         self.button = QToolButton()
         self.button.setAutoRaise(True)
         self.button.clicked.connect(self.toggle_expanded)
         splitter.installEventFilter(self)
+
+    def _schedule_adapt(self) -> None:
+        if not self._pending:
+            self._pending = True
+            QTimer.singleShot(0, self._run_adapt)
+
+    def _run_adapt(self) -> None:
+        self._pending = False
+        self.adapt()
 
     def eventFilter(self, obj: QObject | None, event: QEvent | None) -> bool:
         if event is None:
@@ -39,7 +49,7 @@ class MainSplit(QObject):
             QEvent.Type.Show,
             QEvent.Type.ChildAdded,
         ):
-            QTimer.singleShot(0, self.adapt)
+            self._schedule_adapt()
         elif event.type() == QEvent.Type.Resize and obj is self.button.parent():
             self.place_button()
         return False
@@ -53,10 +63,13 @@ class MainSplit(QObject):
         if s.count() < 2 or s.width() <= 0:
             return
         for w in self.panes():
-            self.min_widths.setdefault(id(w), w.minimumWidth())
+            if w not in self.min_widths:
+                self.min_widths[w] = w.minimumWidth()
+                min_widths = self.min_widths
+                w.destroyed.connect(lambda _=None, pane=w: min_widths.pop(pane, None))
         stacked = s.width() < self.NARROW
         for w in self.panes():
-            original = self.min_widths[id(w)]
+            original = self.min_widths[w]
             w.setMinimumWidth(0 if stacked else min(original, s.width() // 3))
         if stacked == self.stacked:
             return
