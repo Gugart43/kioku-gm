@@ -482,7 +482,7 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "  #middle table { width: 100%; }",
     "  #middle table tr { display: flex; gap: 4px; justify-content: center; }",
     "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; padding: 0; }",
-    "  #middle table td > #ansbut { width: 100%; max-width: 320px; margin: 0 auto; box-sizing: border-box; }",
+    "  #middle table td > #ansbut { width: 100%; max-width: 320px; margin-left: auto; margin-right: auto; box-sizing: border-box; }",
     "  #middle table td > button[data-ease] { width: 100%; min-width: 0; box-sizing: border-box;"
     " display: flex; flex-direction: column; align-items: center; justify-content: center;"
     " white-space: normal; overflow-wrap: anywhere; text-align: center;"
