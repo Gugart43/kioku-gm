@@ -476,15 +476,40 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "@media (max-width: 440px) {",
     "  .header > .toolbar .hitem { font-size: 13px; padding-left: 5px; padding-right: 5px; }",
     "}",
+    # Tonal semantic answer buttons & clear review-interval hierarchy (Light + Night/AMOLED)
+    "#middle #ansbut, #middle button[data-ease] {"
+    " border-radius: 12px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2;"
+    " border: 1px solid transparent; transition: transform 80ms ease, filter 80ms ease; }",
+    "#middle #ansbut:active, #middle button[data-ease]:active { transform: scale(0.97); filter: brightness(0.95); }",
+    "html.night-mode #middle #ansbut:active, html.night-mode #middle button[data-ease]:active { filter: brightness(1.15); }",
+    "#middle #ansbut { background: rgba(37, 99, 235, 0.14); color: #1d4ed8; border-color: rgba(37, 99, 235, 0.32); }",
+    'html.night-mode #middle #ansbut { background: rgba(96, 165, 250, 0.18); color: #93c5fd; border-color: rgba(96, 165, 250, 0.38); }',
+    '#middle button[data-ease="1"] { background: rgba(220, 38, 38, 0.12); color: #b91c1c; border-color: rgba(220, 38, 38, 0.28); }',
+    'html.night-mode #middle button[data-ease="1"] { background: rgba(248, 113, 113, 0.16); color: #fca5a5; border-color: rgba(248, 113, 113, 0.34); }',
+    '#middle button[data-ease="2"] { background: rgba(217, 119, 6, 0.13); color: #b45309; border-color: rgba(217, 119, 6, 0.30); }',
+    'html.night-mode #middle button[data-ease="2"] { background: rgba(251, 191, 36, 0.16); color: #fcd34d; border-color: rgba(251, 191, 36, 0.34); }',
+    '#middle button[data-ease="3"] { background: rgba(22, 163, 74, 0.13); color: #15803d; border-color: rgba(22, 163, 74, 0.30); }',
+    'html.night-mode #middle button[data-ease="3"] { background: rgba(74, 222, 128, 0.16); color: #86efac; border-color: rgba(74, 222, 128, 0.34); }',
+    '#middle button[data-ease="4"] { background: rgba(2, 132, 199, 0.13); color: #0369a1; border-color: rgba(2, 132, 199, 0.30); }',
+    'html.night-mode #middle button[data-ease="4"] { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.34); }',
+    "#middle table td > .nobold {"
+    " font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;"
+    " line-height: 1.15; opacity: 0.85; margin-bottom: 3px; }",
+    "#middle table td > br { display: none; }",
+    "#middle button[data-ease] > span, #middle button[data-ease] > .nobold {"
+    " font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums;"
+    " line-height: 1.15; opacity: 0.88; }",
+    "#middle #ansbut > .stattxt {"
+    " display: block; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.8; }",
     # the four answer buttons sit inside #middle table > tr > td > button[data-ease]:
     # flex the row/cells up to 420px (384-411 dp phones, PT-BR labels + 130% zoom)
     "@media (max-width: 420px) {",
     "  #middle table { width: 100%; }",
-    "  #middle table tr { display: flex; gap: 4px; justify-content: center; }",
-    "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; padding: 0; }",
-    "  #middle table td > #ansbut { width: 100%; max-width: 320px; margin-left: auto; margin-right: auto; box-sizing: border-box; }",
+    "  #middle table tr { display: flex; gap: 6px; padding: 0 6px; box-sizing: border-box; justify-content: center; }",
+    "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; }",
+    "  #middle table td > #ansbut { width: 100%; max-width: 360px; margin-left: auto; margin-right: auto; box-sizing: border-box; }",
     "  #middle table td > button[data-ease] { width: 100%; min-width: 0; box-sizing: border-box;"
-    " display: flex; flex-direction: column; align-items: center; justify-content: center;"
+    " display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;"
     " white-space: normal; overflow-wrap: anywhere; text-align: center;"
     " padding-left: 4px; padding-right: 4px; margin-left: 0; margin-right: 0; }",
     "}",

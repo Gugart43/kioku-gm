@@ -41,3 +41,6 @@ def test_medical_cards_and_touch_targets_are_scoped() -> None:
     assert ".header .hitem:hover, .header .hitem:focus { border-color: transparent; }" in css
     assert "#outer > #header { display: flex;" in css
     assert "#ansbut, [data-ease] { min-height: 48px;" in css
+    assert '#middle button[data-ease="1"]' in css
+    assert 'html.night-mode #middle button[data-ease="3"]' in css
+    assert "font-variant-numeric: tabular-nums;" in css
