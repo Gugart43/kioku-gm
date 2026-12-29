@@ -10,6 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
+_SHARED_PY = str(Path(__file__).resolve().parents[1] / "python")
+if _SHARED_PY not in sys.path:
+    sys.path.insert(0, _SHARED_PY)
+
 from kioku import advanced, answerfeedback, screenedges
 
 
