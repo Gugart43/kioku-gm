@@ -762,6 +762,13 @@ def t_pinch_zoom():
         raise Skip("WKWebView zooms by itself")
     mw.moveToState("deckBrowser")
     yield Until(lambda: mw.state == "deckBrowser", 10, "deck list")
+    from PyQt6 import sip
+
+    def attached():
+        container = mw.web.page()._web._container
+        return container is not None and not sip.isdeleted(container) and container.isVisible()
+
+    yield Until(attached, 10, "Android WebView attached to visible Qt container")
     on = {name: web.page()._web.pinch_zoom()
           for name, web in (("main", mw.web), ("top bar", mw.toolbarWeb), ("bottom bar", mw.bottomWeb))}
     check(on == {"main": True, "top bar": False, "bottom bar": False}, f"built-in zoom {on}")

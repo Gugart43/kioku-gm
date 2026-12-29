@@ -1,0 +1,106 @@
+"""Use real Qt window containers and stub only the JNI boundary on desktop."""
+
+from __future__ import annotations
+
+import importlib
+import os
+import sys
+import types
+from pathlib import Path
+from unittest.mock import Mock, call
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt6 import sip
+from PyQt6.QtCore import QEvent
+from PyQt6.QtGui import QWindow
+from PyQt6.QtWidgets import QApplication, QWidget
+
+app = QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def android_view(monkeypatch):
+    root = Path(__file__).resolve().parents[2] / "android/python/kioku_platform"
+    package = types.ModuleType("test_android_platform")
+    package.__path__ = [str(root)]
+    native = Mock()
+    native.call.return_value = "null"
+    native.view_handle.side_effect = [101, 102, 103]
+    monkeypatch.setitem(sys.modules, "_kioku_android", native)
+    monkeypatch.setitem(sys.modules, package.__name__, package)
+    try:
+        module = importlib.import_module(package.__name__ + ".webview")
+        monkeypatch.setattr(module, "QWindow", types.SimpleNamespace(fromWinId=lambda _: QWindow()))
+        yield module, native, module.WebView()
+    finally:
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        for suffix in (".webview", ".bridge"):
+            sys.modules.pop(package.__name__ + suffix, None)
+
+
+def test_handle_lives_until_window_destruction(android_view):
+    _, native, view = android_view
+    first, second = QWidget(), QWidget()
+    view.attach(first)
+    assert view._container is not None
+    view.detach()
+    view.attach(first)
+    assert not view._container.isHidden()
+    assert native.view_handle.call_count == 1
+    view.attach(second)
+    native.release_view_handle.assert_not_called()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    native.release_view_handle.assert_called_once_with(101)
+    view.close()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert native.release_view_handle.call_args_list == [call(101), call(102)]
+
+
+def test_host_destroyed_before_page(android_view):
+    _, native, view = android_view
+    host = QWidget()
+    view.attach(host)
+    sip.delete(host)
+    view.detach()
+    view.close()
+    native.release_view_handle.assert_called_once_with(101)
+
+
+@pytest.mark.parametrize("failure", ["null", "exception", "container"])
+def test_failed_adoption_releases_once(android_view, monkeypatch, failure):
+    module, native, view = android_view
+    host = QWidget()
+    if failure == "container":
+        monkeypatch.setattr(module, "QWidget", types.SimpleNamespace(
+            createWindowContainer=Mock(side_effect=RuntimeError("container"))))
+    elif failure == "exception":
+        module.QWindow.fromWinId = Mock(side_effect=RuntimeError("exception"))
+    else:
+        module.QWindow.fromWinId = lambda _: None
+    if failure == "null":
+        view.attach(host)
+    else:
+        with pytest.raises(RuntimeError, match=failure):
+            view.attach(host)
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    view.close()
+    native.release_view_handle.assert_called_once_with(101)
+
+
+def test_bridge_error_preserves_current_container(android_view, monkeypatch):
+    module, native, view = android_view
+    first, second = QWidget(), QWidget()
+    view.attach(first)
+    with monkeypatch.context() as patch:
+        patch.setattr(module.bridge, "call", Mock(side_effect=RuntimeError("JNI")))
+        with pytest.raises(RuntimeError, match="JNI"):
+            view.attach(second)
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert view._host is first
+    native.release_view_handle.assert_called_once_with(102)
+    view.close()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert native.release_view_handle.call_args_list == [call(102), call(101)]

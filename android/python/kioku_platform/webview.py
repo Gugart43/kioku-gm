@@ -15,6 +15,7 @@ import weakref
 from typing import Any, Callable
 
 import _kioku_android
+from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, QTimer
 from PyQt6.QtGui import QWindow
 from PyQt6.QtWidgets import QWidget
@@ -173,7 +174,6 @@ class WebView:
         self._callbacks: dict[int, Callable[[Any], None] | None] = {}
         self._container: QWidget | None = None
         self._host: QWidget | None = None
-        self._view_handle: int | None = None
         self._scripts: list[tuple[str, int, bool]] = []
         self._zoom = 1.0
         bridge.call("webview.create", id=self.id)
@@ -284,36 +284,52 @@ class WebView:
 
     # Hosting ---------------------------------------------------------------
 
-    def _release_view_handle(self) -> None:
-        handle = self._view_handle
-        if handle is None:
-            return
-        self._view_handle = None
-        release = getattr(_kioku_android, "release_view_handle", None)
-        if release is not None:
-            release(handle)
+    def _discard_container(self) -> None:
+        container = self._container
+        self._container = None
+        self._host = None
+        if container is not None and not sip.isdeleted(container):
+            container.hide()
+            container.deleteLater()
 
     def attach(self, widget: QWidget) -> None:
         """Embed the Android view into the widget through a foreign window."""
-        if self._host is widget and self._container is not None:
+        if self._host is widget and self._container is not None and not sip.isdeleted(self._container):
+            self._container.show()
             return
         handle = _kioku_android.view_handle(self.id)
-        if handle is None:
+        if not handle:
             return
-        self._view_handle = handle
-        window = QWindow.fromWinId(handle)
-        container = QWidget.createWindowContainer(window, widget)
-        # QAndroidPlatformForeignWindow retains its own QJniObject global ref
-        # once created; release our temporary JNI global ref strictly after.
-        if window.handle() is not None:
-            self._release_view_handle()
-        _FollowHost(widget, container)
-        container.show()
-        # kioku.windows keeps dialogs above the on-screen keyboard and
-        # kioku.screenedges the main window: no page takes its insets too
-        bridge.call("webview.keyboardInsets", id=self.id, on=False)
+        try:
+            window = QWindow.fromWinId(handle)
+        except Exception:
+            _kioku_android.release_view_handle(handle)
+            raise
+        if window is None:
+            _kioku_android.release_view_handle(handle)
+            return
+        # Qt retains the original WId to recreate the platform window. Keep
+        # the JNI reference alive until this particular QWindow is destroyed.
+        window.destroyed.connect(lambda: _kioku_android.release_view_handle(handle))
+        try:
+            container = QWidget.createWindowContainer(window, widget)
+        except Exception:
+            window.deleteLater()
+            raise
+        if container is None:
+            window.deleteLater()
+            return
+        try:
+            _FollowHost(widget, container)
+            # kioku.windows and kioku.screenedges already avoid the keyboard.
+            bridge.call("webview.keyboardInsets", id=self.id, on=False)
+        except Exception:
+            container.deleteLater()
+            raise
+        self._discard_container()
         self._container = container
         self._host = widget
+        container.show()
 
     @staticmethod
     def set_touchable(on: bool) -> None:
@@ -322,15 +338,13 @@ class WebView:
         bridge.call("webview.touchable", on=on)
 
     def detach(self) -> None:
-        if self._container is not None:
+        if self._container is not None and not sip.isdeleted(self._container):
             self._container.hide()
 
     def close(self) -> None:
         _views.pop(self.id, None)
         self._callbacks.clear()
-        self._release_view_handle()
-        self._container = None
-        self._host = None
+        self._discard_container()
         bridge.call("webview.destroy", id=self.id)
 
     # Events from KiokuBridge -------------------------------------------------
