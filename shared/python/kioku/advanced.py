@@ -156,6 +156,7 @@ def _save_global_meta(pm: Any) -> None:
 DISPLAY_BOTTOM_OFFSET_KEY = "kioku_bottom_thumb_offset_dp"
 DISPLAY_EDGE_MARGIN_KEY = "kioku_edge_gesture_margin_dp"
 DISPLAY_AMOLED_KEY = "kioku_amoled_true_black"
+DISPLAY_PAPER_KEY = "kioku_paper_light_theme"
 DISPLAY_ANSWER_PRESET_KEY = "kioku_answer_bar_preset"
 
 ANSWER_HEIGHTS = {"compact": 44, "comfortable": 48, "tall": 56}
@@ -179,10 +180,15 @@ def display_settings(meta: dict | None) -> dict[str, Any]:
         except (ValueError, TypeError, OverflowError):
             return default
 
+    def flag(key: str) -> bool:
+        raw = m.get(key, False)
+        return raw if isinstance(raw, bool) else False
+
     return {
         DISPLAY_BOTTOM_OFFSET_KEY: bounded(DISPLAY_BOTTOM_OFFSET_KEY, 0, 96),
         DISPLAY_EDGE_MARGIN_KEY: bounded(DISPLAY_EDGE_MARGIN_KEY, 32, 48),
-        DISPLAY_AMOLED_KEY: bool(m.get(DISPLAY_AMOLED_KEY, False)),
+        DISPLAY_AMOLED_KEY: flag(DISPLAY_AMOLED_KEY),
+        DISPLAY_PAPER_KEY: flag(DISPLAY_PAPER_KEY),
         DISPLAY_ANSWER_PRESET_KEY: preset,
     }
 
@@ -328,9 +334,13 @@ class DisplayGroup:
         self.amoled_black.setChecked(current[DISPLAY_AMOLED_KEY])
         layout.addWidget(self.amoled_black)
 
+        self.paper_light = QCheckBox("Paper clinical theme in Light Mode")
+        self.paper_light.setChecked(current[DISPLAY_PAPER_KEY])
+        layout.addWidget(self.paper_light)
+
         note = QLabel(
             "Adjusts bottom reach, Android edge-swipe exclusion zone, answer bar "
-            "touch height, and OLED contrast."
+            "touch height, warm Paper Light reading theme, and OLED contrast."
         )
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -348,6 +358,7 @@ class DisplayGroup:
         qconnect(self.edge_margin.editingFinished, self._flush_pending)
         qconnect(self.answer_preset.currentIndexChanged, lambda _i: self._save())
         qconnect(self.amoled_black.toggled, lambda _on: self._save())
+        qconnect(self.paper_light.toggled, lambda _on: self._save())
 
     def _apply_meta(self) -> Any:
         pm = self.mw.pm
@@ -356,6 +367,7 @@ class DisplayGroup:
         pm.meta[DISPLAY_BOTTOM_OFFSET_KEY] = self.bottom_offset.value()
         pm.meta[DISPLAY_EDGE_MARGIN_KEY] = self.edge_margin.value()
         pm.meta[DISPLAY_AMOLED_KEY] = self.amoled_black.isChecked()
+        pm.meta[DISPLAY_PAPER_KEY] = self.paper_light.isChecked()
         pm.meta[DISPLAY_ANSWER_PRESET_KEY] = self.answer_preset.currentData() or "comfortable"
         try:
             from kioku import screenedges

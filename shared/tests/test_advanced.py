@@ -466,12 +466,14 @@ def test_display_persists_global_options_without_replacing_other_keys(prefs) -> 
     display.edge_margin.setValue(0)
     display.answer_preset.setCurrentIndex(display.answer_preset.findData("tall"))
     display.amoled_black.setChecked(True)
+    display.paper_light.setChecked(True)
     saved = pickle.loads(pm.db.scalar("select data from profiles where name='_global'"))
     assert saved["existing"] == 17
     assert advanced.display_settings(saved) == {
         advanced.DISPLAY_EDGE_MARGIN_KEY: 0,
         advanced.DISPLAY_BOTTOM_OFFSET_KEY: 20,
         advanced.DISPLAY_AMOLED_KEY: True,
+        advanced.DISPLAY_PAPER_KEY: True,
         advanced.DISPLAY_ANSWER_PRESET_KEY: "tall",
     }
 
@@ -480,8 +482,28 @@ def test_invalid_display_settings_use_defaults() -> None:
     assert advanced.display_settings({
         advanced.DISPLAY_EDGE_MARGIN_KEY: None,
         advanced.DISPLAY_BOTTOM_OFFSET_KEY: "bad",
+        advanced.DISPLAY_AMOLED_KEY: "bad",
+        advanced.DISPLAY_PAPER_KEY: ["unexpected"],
         advanced.DISPLAY_ANSWER_PRESET_KEY: [],
     }) == advanced.display_settings(None)
+
+
+def test_display_paper_and_amoled_save_immediately_and_orthogonally(prefs, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    writes = {"count": 0}
+    real_save = advanced._save_global_meta
+
+    def counted_save(pm) -> None:  # type: ignore[no-untyped-def]
+        writes["count"] += 1
+        real_save(pm)
+
+    monkeypatch.setattr(advanced, "_save_global_meta", counted_save)
+    tab = advanced.AdvancedTab(prefs)
+    display = tab.display
+    display.paper_light.setChecked(True)
+    display.amoled_black.setChecked(True)
+    assert writes["count"] == 2
+    assert prefs.mw.pm.meta[advanced.DISPLAY_PAPER_KEY] is True
+    assert prefs.mw.pm.meta[advanced.DISPLAY_AMOLED_KEY] is True
 
 
 def test_display_spinbox_debounces_sqlite_writes(prefs, monkeypatch) -> None:  # type: ignore[no-untyped-def]

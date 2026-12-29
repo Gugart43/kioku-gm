@@ -482,6 +482,21 @@ PHONE_CSS = "".join(_rule(r) for r in (
     " border: 1px solid transparent; transition: transform 80ms ease, filter 80ms ease; }",
     "#middle #ansbut:active, #middle button[data-ease]:active { transform: scale(0.97); filter: brightness(0.95); }",
     "html.night-mode #middle #ansbut:active, html.night-mode #middle button[data-ease]:active { filter: brightness(1.15); }",
+    # Stage-1 answer tap confirmation (zero layout/geometry change to keep barsize invariants intact)
+    "#middle button[data-ease].kioku-ease-dim { opacity: 0.45; transition: opacity 60ms ease; }",
+    "#middle button[data-ease].kioku-ease-chosen {"
+    " transform: scale(0.96); box-shadow: inset 0 0 0 1.5px currentColor, 0 0 0 2px var(--kioku-ease-ring, currentColor); }",
+    '@media (prefers-reduced-motion: reduce) {'
+    " #middle #ansbut:active, #middle button[data-ease]:active, #middle button[data-ease].kioku-ease-chosen"
+    " { transform: none; transition: none; } }",
+    '#middle button[data-ease="1"].kioku-ease-chosen { --kioku-ease-ring: rgba(220, 38, 38, 0.42); background: rgba(220, 38, 38, 0.22); }',
+    '#middle button[data-ease="2"].kioku-ease-chosen { --kioku-ease-ring: rgba(217, 119, 6, 0.42); background: rgba(217, 119, 6, 0.22); }',
+    '#middle button[data-ease="3"].kioku-ease-chosen { --kioku-ease-ring: rgba(22, 163, 74, 0.42); background: rgba(22, 163, 74, 0.22); }',
+    '#middle button[data-ease="4"].kioku-ease-chosen { --kioku-ease-ring: rgba(2, 132, 199, 0.42); background: rgba(2, 132, 199, 0.22); }',
+    'html.night-mode #middle button[data-ease="1"].kioku-ease-chosen { --kioku-ease-ring: rgba(248, 113, 113, 0.50); background: rgba(248, 113, 113, 0.28); }',
+    'html.night-mode #middle button[data-ease="2"].kioku-ease-chosen { --kioku-ease-ring: rgba(251, 191, 36, 0.50); background: rgba(251, 191, 36, 0.28); }',
+    'html.night-mode #middle button[data-ease="3"].kioku-ease-chosen { --kioku-ease-ring: rgba(74, 222, 128, 0.50); background: rgba(74, 222, 128, 0.28); }',
+    'html.night-mode #middle button[data-ease="4"].kioku-ease-chosen { --kioku-ease-ring: rgba(56, 189, 248, 0.50); background: rgba(56, 189, 248, 0.28); }',
     "#middle #ansbut { background: rgba(37, 99, 235, 0.14); color: #1d4ed8; border-color: rgba(37, 99, 235, 0.32); }",
     'html.night-mode #middle #ansbut { background: rgba(96, 165, 250, 0.18); color: #93c5fd; border-color: rgba(96, 165, 250, 0.38); }',
     '#middle button[data-ease="1"] { background: rgba(220, 38, 38, 0.12); color: #b91c1c; border-color: rgba(220, 38, 38, 0.28); }',

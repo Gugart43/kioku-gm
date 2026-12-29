@@ -19,6 +19,7 @@ def measure() -> None:
     from PyQt6.QtWidgets import QApplication
 
     sys.path.append(str(Path(__file__).resolve().parents[1] / "python"))
+    from kioku.papertheme import PAPER_BARS_CSS, PAPER_CONTROLS_CSS
     from kioku.webscripts import PHONE_CSS
 
     app = QApplication(["layout-test"])
@@ -67,6 +68,40 @@ def measure() -> None:
         QTimer.singleShot(10000, loop.quit)
         loop.exec()
         assert result == [[width, width, 4, True, True, True]], (width, result)
+
+    # Clinical Paper theme render check (384dp A57 portrait + Night Mode isolation)
+    paper_html = (
+        f"<style>{PAPER_BARS_CSS}{PAPER_CONTROLS_CSS}{PHONE_CSS}"
+        "body{margin:0}button{font-size:15px;white-space:nowrap}</style>"
+        f'<div id="middle"><center><table cellspacing="0" cellpadding="0"><tr>{buttons}</tr></table>'
+        '<table cellspacing="0" cellpadding="0"><tr>'
+        '<td align="center"><button id="ansbut">Mostrar resposta</button></td>'
+        '</tr></table></center></div>'
+        '<div id="qa"><img width="1300" height="10"></div>'
+    )
+    view.resize(384, 842)
+    app.processEvents()
+    loop = QEventLoop()
+    view.loadFinished.connect(loop.quit)
+    view.setHtml(paper_html)
+    QTimer.singleShot(10000, loop.quit)
+    loop.exec()
+    view.loadFinished.disconnect(loop.quit)
+    paper_probe = """
+    (() => {
+        const htmlBg = getComputedStyle(document.documentElement).backgroundColor;
+        const imgFilter = getComputedStyle(document.querySelector('#qa img')).filter;
+        const goodColor = getComputedStyle(document.querySelector('button[data-ease="3"]')).color;
+        document.documentElement.classList.add('night-mode');
+        const nightBg = getComputedStyle(document.documentElement).backgroundColor;
+        return [document.documentElement.scrollWidth, innerWidth, htmlBg, imgFilter, goodColor, nightBg];
+    })()
+    """
+    paper_res = []
+    view.page().runJavaScript(paper_probe, lambda data: (paper_res.append(data), loop.quit()))
+    QTimer.singleShot(10000, loop.quit)
+    loop.exec()
+    assert paper_res == [[384, 384, "rgb(247, 244, 236)", "none", "rgb(22, 101, 52)", "rgba(0, 0, 0, 0)"]], paper_res
     view.close()
 
 

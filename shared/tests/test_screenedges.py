@@ -219,3 +219,126 @@ def test_amoled_sets_and_restores_native_background_in_night_mode(monkeypatch) -
     edges.update()
     for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
         assert w.page().backgroundColor().name() == "#2c2c2c"
+
+
+def test_paper_and_amoled_native_background_and_cleanup(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from types import SimpleNamespace
+    from PyQt6.QtGui import QColor
+
+    from kioku import advanced, papertheme, screenedges
+
+    class BgPage(Page):
+        def __init__(self, initial: str = "#f5f5f5") -> None:
+            super().__init__()
+            self._bg = QColor(initial)
+
+        def backgroundColor(self) -> QColor:
+            return self._bg
+
+        def setBackgroundColor(self, color: QColor) -> None:
+            self._bg = QColor(color)
+
+    mw = Main()
+    for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+        w._page = BgPage("#f5f5f5")
+    mw.pm = SimpleNamespace(meta={
+        advanced.DISPLAY_PAPER_KEY: True,
+        advanced.DISPLAY_AMOLED_KEY: True,
+    })
+    night = {"on": False}
+    monkeypatch.setattr(screenedges, "_is_night_mode", lambda: night["on"])
+    try:
+        edges = ScreenEdges(mw)
+        assert screenedges.surface_mode(mw.pm.meta) == "paper"
+        for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+            assert w.page().backgroundColor().name() == "#f7f4ec"
+            assert "#f7f4ec" in w.scripts[-1]
+            assert len(w.page().scripts().toList()) == 1
+        assert "html:not(.night-mode) body" not in mw.web.scripts[-1]
+        # Idempotent update must not re-measure bottomWeb
+        adjusted = mw.bottomWeb.adjusted
+        edges.update()
+        assert mw.bottomWeb.adjusted == adjusted
+
+        # Switch to Night Mode (Anki synchronously changes canvas to #2c2c2c first)
+        night["on"] = True
+        for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+            w.page().setBackgroundColor(QColor("#2c2c2c"))
+        edges.update()
+        assert screenedges.surface_mode(mw.pm.meta) == "amoled"
+        for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+            assert w.page().backgroundColor().name() == "#000000"
+
+        # Disable AMOLED while staying in Night Mode -> restores #2c2c2c (not stale #f5f5f5)
+        mw.pm.meta[advanced.DISPLAY_AMOLED_KEY] = False
+        edges.update()
+        assert screenedges.surface_mode(mw.pm.meta) == "night"
+        for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+            assert w.page().backgroundColor().name() == "#2c2c2c"
+
+        # Back to Light Mode with Paper still on (Anki sets #f5f5f5 first)
+        night["on"] = False
+        for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+            w.page().setBackgroundColor(QColor("#f5f5f5"))
+        edges.update()
+        assert screenedges.surface_mode(mw.pm.meta) == "paper"
+        for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+            assert w.page().backgroundColor().name() == "#f7f4ec"
+
+        # Clear prefs -> restores #f5f5f5 and strips paper/night CSS
+        mw.pm.meta.clear()
+        edges.update()
+        assert screenedges.surface_mode(mw.pm.meta) == "light"
+        for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+            assert w.page().backgroundColor().name() == "#f5f5f5"
+            assert "#f7f4ec" not in w.scripts[-1]
+    finally:
+        papertheme.sync_qt_theme(mw, False, force=True)
+
+
+def test_secondary_webview_surface_hook_respects_night_mode(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from types import SimpleNamespace
+    from PyQt6.QtGui import QColor
+
+    from kioku import advanced, screenedges
+
+    class BgPage(Page):
+        def __init__(self) -> None:
+            super().__init__()
+            self._bg = QColor("#ffffff")
+
+        def backgroundColor(self) -> QColor:
+            return self._bg
+
+        def setBackgroundColor(self, color: QColor) -> None:
+            self._bg = QColor(color)
+
+    mw = Main()
+    mw.pm = SimpleNamespace(meta={
+        advanced.DISPLAY_PAPER_KEY: True,
+        advanced.DISPLAY_AMOLED_KEY: True,
+    })
+    monkeypatch.setattr(screenedges.aqt, "mw", mw, raising=False)
+    night = {"on": False}
+    monkeypatch.setattr(screenedges, "_is_night_mode", lambda: night["on"])
+
+    # Main window webviews are skipped by the secondary hook
+    main_content = SimpleNamespace(head="")
+    screenedges._apply_surface_to_webview(main_content, SimpleNamespace(web=mw.web))
+    assert main_content.head == ""
+
+    # Secondary webview in Light+Paper gets Paper CSS + #f7f4ec background
+    sec_web = SimpleNamespace(page=lambda p=BgPage(): p)
+    sec_content = SimpleNamespace(head="")
+    screenedges._apply_surface_to_webview(sec_content, SimpleNamespace(web=sec_web))
+    assert 'id="kioku-paper"' in sec_content.head
+    assert sec_web.page().backgroundColor().name() == "#f7f4ec"
+
+    # Secondary webview in Night+AMOLED gets AMOLED CSS + #000000 (never Paper bg)
+    night["on"] = True
+    sec_web2 = SimpleNamespace(page=lambda p=BgPage(): p)
+    sec_content2 = SimpleNamespace(head="")
+    screenedges._apply_surface_to_webview(sec_content2, SimpleNamespace(web=sec_web2))
+    assert 'id="kioku-amoled"' in sec_content2.head
+    assert 'id="kioku-paper"' not in sec_content2.head
+    assert sec_web2.page().backgroundColor().name() == "#000000"

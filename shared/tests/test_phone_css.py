@@ -44,3 +44,12 @@ def test_medical_cards_and_touch_targets_are_scoped() -> None:
     assert '#middle button[data-ease="1"]' in css
     assert 'html.night-mode #middle button[data-ease="3"]' in css
     assert "font-variant-numeric: tabular-nums;" in css
+
+
+def test_answer_feedback_button_css_preserves_geometry() -> None:
+    css = webscripts.PHONE_CSS
+    assert "#middle button[data-ease].kioku-ease-dim { opacity: 0.45;" in css
+    assert "#middle button[data-ease].kioku-ease-chosen {" in css
+    assert "transform: scale(0.96);" in css
+    assert "prefers-reduced-motion: reduce" in css
+    assert "scale(1." not in css

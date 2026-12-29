@@ -72,6 +72,7 @@ def apply() -> None:
     _patch_full_screen()
     _patch_screen_edges()
     _patch_hide_bars()
+    _patch_answer_feedback()
     _patch_ankidroid_functions()
     _patch_pinch_zoom()
     _patch_review_redraw()
@@ -594,6 +595,12 @@ def _patch_hide_bars() -> None:
     from . import hidebars
 
     hidebars.apply()
+
+
+def _patch_answer_feedback() -> None:
+    from . import answerfeedback
+
+    answerfeedback.apply()
 
 
 def _patch_ankidroid_functions() -> None:

@@ -20,14 +20,14 @@ had it open.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import aqt
 from aqt import gui_hooks
 from aqt.qt import QColor, QEvent, QGuiApplication, QObject, QSize, Qt, QTimer, QWidget, sip
 from PyQt6.QtWebEngineCore import QWebEngineScript
 
-from . import advanced, windows
+from . import advanced, papertheme, windows
 
 STYLE_ID = "kioku-edges"
 SIDES = ("left", "right", "bottom")
@@ -48,18 +48,49 @@ def _is_night_mode() -> bool:
         return False
 
 
-def _apply_amoled_to_webview(web_content: Any, context: Any) -> None:
+def surface_mode(meta: dict | None = None) -> Literal["light", "paper", "night", "amoled"]:
+    """Single source of truth for the active visual surface theme."""
+    if meta is None:
+        mw = getattr(aqt, "mw", None)
+        pm = getattr(mw, "pm", None)
+        meta = getattr(pm, "meta", None)
+    prefs = advanced.display_settings(meta)
+    if _is_night_mode():
+        return "amoled" if prefs[advanced.DISPLAY_AMOLED_KEY] else "night"
+    return "paper" if prefs[advanced.DISPLAY_PAPER_KEY] else "light"
+
+
+def _apply_surface_to_webview(web_content: Any, context: Any) -> None:
     mw = getattr(aqt, "mw", None)
     pm = getattr(mw, "pm", None)
     prefs = advanced.display_settings(getattr(pm, "meta", None))
-    if not prefs[advanced.DISPLAY_AMOLED_KEY]:
+    web = getattr(context, "web", None) or getattr(context, "_web", None)
+    # The three main window views are managed dynamically by ScreenEdges;
+    # avoid duplicating static <style> tags on them so live toggles clean up.
+    if mw is not None and web is not None and web in (
+        getattr(mw, "toolbarWeb", None),
+        getattr(mw, "web", None),
+        getattr(mw, "bottomWeb", None),
+    ):
         return
-    web_content.head += f'<style id="kioku-amoled">{AMOLED_CANVAS_CSS}</style>'
-    if _is_night_mode():
-        web = getattr(context, "web", None) or getattr(context, "_web", None)
-        page = web.page() if web is not None and hasattr(web, "page") else None
-        if page is not None and hasattr(page, "setBackgroundColor"):
+    night = _is_night_mode()
+    page = web.page() if web is not None and hasattr(web, "page") else None
+    if prefs[advanced.DISPLAY_AMOLED_KEY]:
+        web_content.head += f'<style id="kioku-amoled">{AMOLED_CANVAS_CSS}</style>'
+        if night and page is not None and hasattr(page, "setBackgroundColor"):
             page.setBackgroundColor(QColor("#000000"))
+    if prefs[advanced.DISPLAY_PAPER_KEY] and not night:
+        web_content.head += f'<style id="kioku-paper">{papertheme.PAPER_WEBVIEW_CSS}</style>'
+        if page is not None and hasattr(page, "setBackgroundColor"):
+            page.setBackgroundColor(QColor(papertheme.PAPER_BG))
+
+
+_apply_amoled_to_webview = _apply_surface_to_webview
+
+
+def _on_theme_did_change(*_args: Any) -> None:
+    papertheme.on_theme_did_change()
+    refresh()
 
 
 def apply() -> None:
@@ -67,10 +98,11 @@ def apply() -> None:
         global _instance
         _instance = ScreenEdges(aqt.mw)
 
+    papertheme.install()
     gui_hooks.main_window_did_init.append(_init)
-    gui_hooks.webview_will_set_content.append(_apply_amoled_to_webview)
+    gui_hooks.webview_will_set_content.append(_apply_surface_to_webview)
     if hasattr(gui_hooks, "theme_did_change"):
-        gui_hooks.theme_did_change.append(refresh)
+        gui_hooks.theme_did_change.append(_on_theme_did_change)
 
 
 def refresh() -> None:
@@ -92,7 +124,11 @@ def padding_css(
 
 
 def _update_js(
-    insets: dict[str, int], sides: tuple[str, ...] = SIDES, extra: str = "", edge: int = 32
+    insets: dict[str, int],
+    sides: tuple[str, ...] = SIDES,
+    extra: str = "",
+    edge: int = 32,
+    paper: bool = False,
 ) -> str:
     """Set the properties on the page shown now, and add the style to pages
     that weren't made with stdHtml (Anki's congrats page)."""
@@ -100,12 +136,14 @@ def _update_js(
         f"s.setProperty('--kioku-safe-{side}', '{insets.get(side, 0)}px');" for side in sides
     )
     css = padding_css(insets, sides, extra).replace(f'<style id="{STYLE_ID}">', "").replace("</style>", "")
+    paper_js = "true" if paper else "false"
     return (
-        "(function(){var s=document.documentElement.style;" + props +
+        "(function(){var r=document.documentElement;var s=r.style;" + props +
+        f"r.classList.toggle('kioku-paper',{paper_js});"
         f"window.__kiokuEdgeMargin={edge};"
         f"var e=document.getElementById('{STYLE_ID}');"
         f"if(!e){{e=document.createElement('style');e.id='{STYLE_ID}';"
-        "(document.head||document.documentElement).appendChild(e);}"
+        "(document.head||r).appendChild(e);}"
         f"e.textContent={css!r};}})();"
     )
 
@@ -120,7 +158,9 @@ class _View:
         self.script: Any = None
         self.extra = ""
         self.edge = 32
+        self.paper = False
         self._saved_bg: QColor | None = None
+        self._override_bg: QColor | None = None
         std_html = web.stdHtml
 
         def with_padding(body: str, *args: Any, **kwargs: Any) -> None:
@@ -134,13 +174,19 @@ class _View:
 
         web.stdHtml = with_padding
 
-    def set(self, safe: dict[str, int], extra: str = "", edge: int = 32) -> bool:
+    def set(
+        self,
+        safe: dict[str, int],
+        extra: str = "",
+        edge: int = 32,
+        paper: bool = False,
+    ) -> bool:
         insets = {side: safe[side] for side in self.sides if safe[side]}
-        if (insets, extra, edge) == (self.insets, self.extra, self.edge):
+        if (insets, extra, edge, paper) == (self.insets, self.extra, self.edge, self.paper):
             return False
         self.insets = insets
-        self.extra, self.edge = extra, edge
-        js = _update_js(insets, self.sides, extra, edge)
+        self.extra, self.edge, self.paper = extra, edge, paper
+        js = _update_js(insets, self.sides, extra, edge, paper)
         scripts = self.web.page().scripts()
         if self.script is not None:
             scripts.remove(self.script)
@@ -153,17 +199,27 @@ class _View:
         self.web.eval(js)
         return True
 
-    def set_native_amoled(self, on: bool) -> None:
+    def set_native_background(self, target: QColor | None) -> None:
         page = self.web.page() if hasattr(self.web, "page") else None
         if page is None or not hasattr(page, "setBackgroundColor"):
             return
-        if on:
-            if self._saved_bg is None and hasattr(page, "backgroundColor"):
-                self._saved_bg = QColor(page.backgroundColor())
-            page.setBackgroundColor(QColor("#000000"))
-        elif self._saved_bg is not None:
-            page.setBackgroundColor(self._saved_bg)
+        cur = QColor(page.backgroundColor()) if hasattr(page, "backgroundColor") else None
+        if target is not None:
+            if cur is not None and (self._override_bg is None or cur != self._override_bg):
+                self._saved_bg = cur
+            if cur is None or cur != target or self._override_bg != target:
+                page.setBackgroundColor(QColor(target))
+            self._override_bg = QColor(target)
+        elif self._override_bg is not None:
+            # Only restore _saved_bg if Anki didn't already change the canvas
+            # synchronously during theme_did_change.
+            if self._saved_bg is not None and (cur is None or cur == self._override_bg):
+                page.setBackgroundColor(QColor(self._saved_bg))
+            self._override_bg = None
             self._saved_bg = None
+
+    def set_native_amoled(self, on: bool) -> None:
+        self.set_native_background(QColor("#000000") if on else None)
 
 
 class _Spacer(QWidget):
@@ -243,20 +299,34 @@ class ScreenEdges(QObject):
         self._pad_menu_bar(safe.left(), safe.right())
         sides = {"left": safe.left(), "right": safe.right(), "bottom": safe.bottom()}
         pm = getattr(mw, "pm", None)
-        prefs = advanced.display_settings(getattr(pm, "meta", None))
+        meta = getattr(pm, "meta", None)
+        prefs = advanced.display_settings(meta)
         edge = prefs[advanced.DISPLAY_EDGE_MARGIN_KEY]
         # Keep the card template's own background and foreground intact.
-        canvas = bars = ""
+        canvas = bars = bottom_extra = ""
         amoled = prefs[advanced.DISPLAY_AMOLED_KEY]
+        paper = prefs[advanced.DISPLAY_PAPER_KEY]
         if amoled:
-            canvas = AMOLED_CANVAS_CSS
-            bars = canvas + "html.night-mode body { background-color: #000; }"
-        amoled_native = amoled and _is_night_mode()
-        self.top.set_native_amoled(amoled_native)
-        self.main.set_native_amoled(amoled_native)
-        self.bottom.set_native_amoled(amoled_native)
-        self.top.set(sides, bars, edge)
-        self.main.set(sides, canvas, edge)
+            canvas += AMOLED_CANVAS_CSS
+            bars += AMOLED_CANVAS_CSS + "html.night-mode body { background-color: #000; }"
+        if paper:
+            canvas += papertheme.PAPER_CANVAS_CSS
+            bars += papertheme.PAPER_BARS_CSS
+            bottom_extra += papertheme.PAPER_CONTROLS_CSS
+        mode = surface_mode(meta)
+        if mode == "amoled":
+            native_bg: QColor | None = QColor("#000000")
+        elif mode == "paper":
+            native_bg = QColor(papertheme.PAPER_BG)
+        else:
+            native_bg = None
+        self.top.set_native_background(native_bg)
+        self.main.set_native_background(native_bg)
+        self.bottom.set_native_background(native_bg)
+        paper_active = mode == "paper"
+        papertheme.sync_qt_theme(mw, paper_active)
+        self.top.set(sides, bars, edge, paper=paper_active)
+        self.main.set(sides, canvas, edge, paper=paper_active)
         height = advanced.ANSWER_HEIGHTS[prefs[advanced.DISPLAY_ANSWER_PRESET_KEY]]
         controls = (
             "html #middle #ansbut, html #middle button[data-ease] "
@@ -265,7 +335,7 @@ class ScreenEdges(QObject):
         # The IME already moves the bar up. Never add reach padding twice.
         offset = prefs[advanced.DISPLAY_BOTTOM_OFFSET_KEY] if covered else 0
         bottom_sides = {**sides, "bottom": safe.bottom() + offset if covered else 0}
-        if self.bottom.set(bottom_sides, bars + controls, edge) and shown:
+        if self.bottom.set(bottom_sides, bars + bottom_extra + controls, edge, paper=paper_active) and shown:
             bar.adjustHeightToFit()
 
     def _pad_menu_bar(self, left: int, right: int) -> None:
