@@ -270,7 +270,7 @@ _BADGE_JS = """(() => {
     b.id = 'kioku-media-count';
     // the toolbar clips what overflows it (overflow: hidden, 31 px tall):
     // top right corner of the Sync item, over the spinner's corner
-    b.style.cssText = 'position:absolute;right:0;top:1px;font-size:9px;font-weight:600;' +
+    b.style.cssText = 'position:absolute;right:1px;top:3px;font-size:9px;font-weight:600;' +
       'line-height:1;padding:1px 3px;border-radius:6px;pointer-events:none;' +
       'background:var(--accent-card, #3a7bd5);color:#fff';
     if (getComputedStyle(sync).position === 'static') sync.style.position = 'relative';

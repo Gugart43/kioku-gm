@@ -30,7 +30,10 @@ def measure() -> None:
     )
     html = (
         f"<style>{PHONE_CSS}body{{margin:0}}button{{font-size:15px;white-space:nowrap}}</style>"
-        f'<div id="middle"><center><table cellspacing="0" cellpadding="0"><tr>{buttons}</tr></table></center></div>'
+        f'<div id="middle"><center><table cellspacing="0" cellpadding="0"><tr>{buttons}</tr></table>'
+        '<table cellspacing="0" cellpadding="0"><tr>'
+        '<td align="center"><button id="ansbut">Mostrar resposta</button></td>'
+        '</tr></table></center></div>'
         '<div id="qa"><img width="1300" height="10">'
         '<table><tr><td style="min-width:1200px">Lab</td></tr></table>'
         '<mjx-container display="true"><div style="width:1200px">x</div></mjx-container>'
@@ -38,12 +41,15 @@ def measure() -> None:
     )
     probe = """
     (() => {
-        const buttons = Array.from(document.querySelectorAll('button'));
+        const buttons = Array.from(document.querySelectorAll('button[data-ease]'));
+        const ans = document.getElementById('ansbut').getBoundingClientRect();
+        const ansCentered = Math.abs(ans.left - (innerWidth - ans.right)) <= 2;
         const wide = Array.from(document.querySelectorAll('#qa table, mjx-container'));
         return [
             innerWidth, document.documentElement.scrollWidth,
             buttons.length, buttons.every(b => b.scrollWidth <= b.clientWidth + 1),
-            wide.every(e => getComputedStyle(e).overflowX === 'auto' && e.scrollWidth > e.clientWidth)
+            wide.every(e => getComputedStyle(e).overflowX === 'auto' && e.scrollWidth > e.clientWidth),
+            ansCentered
         ];
     })()
     """
@@ -60,7 +66,7 @@ def measure() -> None:
         view.page().runJavaScript(probe, lambda data: (result.append(data), loop.quit()))
         QTimer.singleShot(10000, loop.quit)
         loop.exec()
-        assert result == [[width, width, 4, True, True]], (width, result)
+        assert result == [[width, width, 4, True, True, True]], (width, result)
     view.close()
 
 

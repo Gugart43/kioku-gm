@@ -434,22 +434,23 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "$deck_table { display: block; position: relative; width: fit-content; max-width: 100%; box-sizing: border-box; overflow-x: auto; margin: 0 auto; }",
     "$deck_html { overflow-x: hidden; overflow-x: clip; }",
     "@media (max-width: 600px) {",
-    "  $deck_table { padding: 0.5rem; max-width: 100%; }",
+    "  $deck_table { padding: 0.5rem 0.625rem; max-width: 100%; }",
     "  $deck_table .decktd { min-width: 6em; max-width: calc(100vw - 13em); }",
     "  $deck_table .count { min-width: 2em; }",
     "  $deck_table td, $deck_table th { padding-left: 4px !important; padding-right: 4px !important; }",
+    "  $deck_table td:last-child, $deck_table th:last-child { padding-right: 8px !important; }",
     "  $deck_body { margin-left: 0.5em; margin-right: 0.5em; }",
     f"  $other_table {{ {WIDE_TABLE} }}",
     # the top bar's links (Decks, Add, Browse, Stats, Sync) didn't wrap and
     # sat in the middle third of a grid: long labels (Russian: Синхронизация)
     # ran off both sides of the screen. Add-on buttons (right-tray) covered
     # Sync. Links and add-on buttons share one row, or wrap to a second one
-    "  $toolbar_header { display: flex; flex-wrap: wrap; justify-content: center; align-items: start; }",
-    "  .header > .toolbar { white-space: normal; text-wrap: balance; text-align: center; max-width: 100%; }",
-    "  .header > .toolbar .hitem { padding-left: 8px; padding-right: 8px; }",
-    "  body.fancy .header > .toolbar .hitem:first-child { padding-left: 12px; }",
-    "  body.fancy .header > .toolbar .hitem:last-child { padding-right: 12px; }",
-    "  $tray_header .hitem { padding-left: 6px; padding-right: 6px; }",
+    "  $toolbar_header { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; }",
+    "  .header > .toolbar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; max-width: 100%; }",
+    "  .header > .toolbar .hitem { padding-left: 6px; padding-right: 6px; gap: 4px; border-radius: 8px; }",
+    "  body.fancy .header > .toolbar .hitem:first-child { padding-left: 8px; }",
+    "  body.fancy .header > .toolbar .hitem:last-child { padding-right: 8px; }",
+    "  $tray_header .hitem { padding-left: 5px; padding-right: 5px; }",
     "  .header .tray-item { margin-left: 2px !important; margin-right: 2px !important; }",
     # add-on pop-ups made with tippy.js (AMBOSS: 480-550px wide) ran off the
     # screen, which doesn't scroll sideways
@@ -471,12 +472,17 @@ PHONE_CSS = "".join(_rule(r) for r in (
     '  #qa mjx-container[display="true"], body.card mjx-container[display="true"]'
     " { display: block; max-width: 100%; overflow-x: auto; }",
     "}",
+    # Compact top bar typography on narrow phones (384-411 dp) so PT-BR labels fit on one row
+    "@media (max-width: 440px) {",
+    "  .header > .toolbar .hitem { font-size: 13px; padding-left: 5px; padding-right: 5px; }",
+    "}",
     # the four answer buttons sit inside #middle table > tr > td > button[data-ease]:
     # flex the row/cells up to 420px (384-411 dp phones, PT-BR labels + 130% zoom)
     "@media (max-width: 420px) {",
     "  #middle table { width: 100%; }",
     "  #middle table tr { display: flex; gap: 4px; justify-content: center; }",
-    "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; padding: 0; }",
+    "  #middle table td { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; padding: 0; }",
+    "  #middle table td > #ansbut { width: 100%; max-width: 320px; margin: 0 auto; box-sizing: border-box; }",
     "  #middle table td > button[data-ease] { width: 100%; min-width: 0; box-sizing: border-box;"
     " display: flex; flex-direction: column; align-items: center; justify-content: center;"
     " white-space: normal; overflow-wrap: anywhere; text-align: center;"
@@ -490,16 +496,18 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "  #middle table tr { display: grid; grid-auto-flow: column;"
     " grid-template-columns: minmax(0, 1.45fr); grid-auto-columns: minmax(0, 1fr); }",
     "}",
-    # a tap leaves :hover on the tapped element until the next tap elsewhere,
-    # so the top bar's Decks/Add/Browse/Stats kept their hover border
+    # a tap leaves :hover/:focus on the tapped element until the next tap elsewhere,
+    # so the top bar's Decks/Add/Browse/Stats/Sync kept their hover/focus border
     "@media (hover: none) {",
-    "  .header .hitem:hover { border-color: transparent; }",
+    "  .header .hitem:hover, .header .hitem:focus { border-color: transparent; }",
     "}",
-    # Material 3 48dp touch targets; #ansbut matches [data-ease] so answer bar never exceeds question bar
+    # Material 3 touch targets; #ansbut matches [data-ease] so answer bar never exceeds question bar
     "@media (pointer: coarse) {",
+    "  #outer > #header { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 6px; padding: 4px 8px; box-sizing: border-box; }",
     "  #outer > #header button {"
-    " font-size: 15px; min-height: 48px; box-sizing: border-box; padding: 8px 16px; margin: 4px; }",
-    "  .header > .toolbar .hitem { min-height: 48px; display: inline-flex; align-items: center; }",
+    " flex: 1 1 0; min-width: 0; font-size: 14px; line-height: 1.2; white-space: normal;"
+    " min-height: 48px; box-sizing: border-box; padding: 6px 8px; margin: 0; }",
+    "  .header > .toolbar .hitem { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }",
     "  #ansbut, [data-ease] { min-height: 48px; box-sizing: border-box; }",
     "}",
 ))

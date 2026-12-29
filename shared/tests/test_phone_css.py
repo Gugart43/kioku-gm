@@ -35,4 +35,9 @@ def test_medical_cards_and_touch_targets_are_scoped() -> None:
     assert "#qa table:not(table table)" in css
     assert 'mjx-container[display="true"]' in css
     assert "#middle table td > button[data-ease]" in css
+    assert "#middle table td > #ansbut" in css
+    assert "justify-content: center;" in css
+    assert ".header > .toolbar .hitem { padding-left: 6px; padding-right: 6px; gap: 4px; border-radius: 8px; }" in css
+    assert ".header .hitem:hover, .header .hitem:focus { border-color: transparent; }" in css
+    assert "#outer > #header { display: flex;" in css
     assert "#ansbut, [data-ease] { min-height: 48px;" in css
