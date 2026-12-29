@@ -118,3 +118,24 @@ def test_deleted_host_does_not_crash_zoom_or_scripts(android_view):
     assert view._host is None
     view.close()
     native.release_view_handle.assert_called_once_with(101)
+
+
+def test_close_waits_for_container_destruction_before_webview_destroy(android_view):
+    import json
+
+    _, native, view = android_view
+    host = QWidget()
+    view.attach(host)
+    native.call.reset_mock()
+    view.close()
+    # webview.destroy must not fire before DeferredDelete tears down the container
+    destroy_calls = [c for c in native.call.call_args_list if c.args and c.args[0] == "webview.destroy"]
+    assert destroy_calls == []
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    destroy_calls = [c for c in native.call.call_args_list if c.args and c.args[0] == "webview.destroy"]
+    assert len(destroy_calls) == 1
+    assert json.loads(destroy_calls[0].args[1]) == {"id": view.id}
+    # Second close() is a no-op
+    view.close()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert len([c for c in native.call.call_args_list if c.args and c.args[0] == "webview.destroy"]) == 1

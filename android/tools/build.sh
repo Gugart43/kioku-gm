@@ -89,7 +89,17 @@ cmake --build "$BUILD" --target apk > "$ROOT/build/build.log" 2>&1 || {
         | head -60
     exit 1
 }
-APK=$(find "$BUILD/android-build" -name '*.apk' -newer "$ROOT/build/cmake.log" | head -1)
+mapfile -t APKS < <(find "$BUILD/android-build" -name '*.apk' -newer "$ROOT/build/cmake.log" | sort)
+if [ "${#APKS[@]}" -eq 0 ]; then
+    echo "No APK produced under $BUILD/android-build" >&2
+    exit 1
+fi
+APK="${APKS[0]}"
+for candidate in "${APKS[@]}"; do
+    case "$candidate" in
+        *release-unsigned.apk|*release.apk) APK="$candidate"; break ;;
+    esac
+done
 # CI signs in a separate step, with credentials scoped to that step.
 if [ "${KIOKU_CI_UNSIGNED:-}" = 1 ]; then
     test -s "$APK"

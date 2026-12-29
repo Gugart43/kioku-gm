@@ -482,3 +482,22 @@ def test_invalid_display_settings_use_defaults() -> None:
         advanced.DISPLAY_BOTTOM_OFFSET_KEY: "bad",
         advanced.DISPLAY_ANSWER_PRESET_KEY: [],
     }) == advanced.display_settings(None)
+
+
+def test_display_spinbox_debounces_sqlite_writes(prefs, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    writes = {"count": 0}
+    real_save = advanced._save_global_meta
+
+    def counted_save(pm) -> None:  # type: ignore[no-untyped-def]
+        writes["count"] += 1
+        real_save(pm)
+
+    monkeypatch.setattr(advanced, "_save_global_meta", counted_save)
+    tab = advanced.AdvancedTab(prefs)
+    display = tab.display
+    for v in (4, 8, 12, 16, 20):
+        display.bottom_offset.setValue(v)
+    assert writes["count"] == 0
+    assert prefs.mw.pm.meta[advanced.DISPLAY_BOTTOM_OFFSET_KEY] == 20
+    display.bottom_offset.editingFinished.emit()
+    assert writes["count"] == 1

@@ -279,6 +279,8 @@ class AdvancedTab:
 class DisplayGroup:
     """Phone display & one-handed ergonomics settings persisted in _global."""
 
+    SAVE_DEBOUNCE_MS = 250
+
     def __init__(self, tab: AdvancedTab) -> None:
         from aqt.qt import (
             QCheckBox,
@@ -287,6 +289,7 @@ class DisplayGroup:
             QGroupBox,
             QLabel,
             QSpinBox,
+            QTimer,
             QVBoxLayout,
             qconnect,
         )
@@ -332,12 +335,21 @@ class DisplayGroup:
         note.setWordWrap(True)
         layout.addWidget(note)
 
-        qconnect(self.bottom_offset.valueChanged, lambda _v: self._save())
-        qconnect(self.edge_margin.valueChanged, lambda _v: self._save())
+        self._save_timer = QTimer(self.box)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(self.SAVE_DEBOUNCE_MS)
+        qconnect(self._save_timer.timeout, self._flush_save)
+        self._dirty = False
+        qconnect(self.box.destroyed, self._flush_pending)
+
+        qconnect(self.bottom_offset.valueChanged, lambda _v: self._schedule_save())
+        qconnect(self.edge_margin.valueChanged, lambda _v: self._schedule_save())
+        qconnect(self.bottom_offset.editingFinished, self._flush_pending)
+        qconnect(self.edge_margin.editingFinished, self._flush_pending)
         qconnect(self.answer_preset.currentIndexChanged, lambda _i: self._save())
         qconnect(self.amoled_black.toggled, lambda _on: self._save())
 
-    def _save(self) -> None:
+    def _apply_meta(self) -> Any:
         pm = self.mw.pm
         if pm.meta is None:
             pm.meta = {}
@@ -345,13 +357,33 @@ class DisplayGroup:
         pm.meta[DISPLAY_EDGE_MARGIN_KEY] = self.edge_margin.value()
         pm.meta[DISPLAY_AMOLED_KEY] = self.amoled_black.isChecked()
         pm.meta[DISPLAY_ANSWER_PRESET_KEY] = self.answer_preset.currentData() or "comfortable"
-        _save_global_meta(pm)
         try:
             from kioku import screenedges
 
             screenedges.refresh()
         except Exception:
             logger.exception("refresh display preferences")
+        return pm
+
+    def _schedule_save(self) -> None:
+        self._apply_meta()
+        self._dirty = True
+        self._save_timer.start()
+
+    def _flush_save(self) -> None:
+        self._save_timer.stop()
+        self._dirty = False
+        _save_global_meta(self.mw.pm)
+
+    def _flush_pending(self, *_args: Any) -> None:
+        if self._dirty:
+            self._flush_save()
+
+    def _save(self) -> None:
+        self._save_timer.stop()
+        self._dirty = False
+        pm = self._apply_meta()
+        _save_global_meta(pm)
 
 
 class GamepadGroup:

@@ -66,6 +66,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Everything Kioku's Python code needs from Android (python/kioku_platform),
@@ -150,10 +151,13 @@ public class KiokuBridge {
         if (!locked) {
             Log.w(TAG, "waiting for the UI thread without the deadlock protector");
         }
+        FutureTask<T> task = new FutureTask<>(work);
         try {
-            FutureTask<T> task = new FutureTask<>(work);
             ui.post(task);
-            return task.get();
+            return task.get(15, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            task.cancel(false);
+            throw new RuntimeException("UI thread call timed out after 15s", e);
         } finally {
             if (locked) {
                 nativeUnlockUi();

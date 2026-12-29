@@ -24,7 +24,7 @@ from typing import Any
 
 import aqt
 from aqt import gui_hooks
-from aqt.qt import QEvent, QGuiApplication, QObject, QSize, Qt, QTimer, QWidget, sip
+from aqt.qt import QColor, QEvent, QGuiApplication, QObject, QSize, Qt, QTimer, QWidget, sip
 from PyQt6.QtWebEngineCore import QWebEngineScript
 
 from . import advanced, windows
@@ -36,12 +36,41 @@ EVENTS = (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Hide)
 _instance: ScreenEdges | None = None
 
 
+AMOLED_CANVAS_CSS = "html.night-mode { --canvas: #000; background-color: #000; }"
+
+
+def _is_night_mode() -> bool:
+    try:
+        from aqt.theme import theme_manager
+
+        return bool(theme_manager.night_mode)
+    except Exception:
+        return False
+
+
+def _apply_amoled_to_webview(web_content: Any, context: Any) -> None:
+    mw = getattr(aqt, "mw", None)
+    pm = getattr(mw, "pm", None)
+    prefs = advanced.display_settings(getattr(pm, "meta", None))
+    if not prefs[advanced.DISPLAY_AMOLED_KEY]:
+        return
+    web_content.head += f'<style id="kioku-amoled">{AMOLED_CANVAS_CSS}</style>'
+    if _is_night_mode():
+        web = getattr(context, "web", None) or getattr(context, "_web", None)
+        page = web.page() if web is not None and hasattr(web, "page") else None
+        if page is not None and hasattr(page, "setBackgroundColor"):
+            page.setBackgroundColor(QColor("#000000"))
+
+
 def apply() -> None:
     def _init() -> None:
         global _instance
         _instance = ScreenEdges(aqt.mw)
 
     gui_hooks.main_window_did_init.append(_init)
+    gui_hooks.webview_will_set_content.append(_apply_amoled_to_webview)
+    if hasattr(gui_hooks, "theme_did_change"):
+        gui_hooks.theme_did_change.append(refresh)
 
 
 def refresh() -> None:
@@ -91,6 +120,7 @@ class _View:
         self.script: Any = None
         self.extra = ""
         self.edge = 32
+        self._saved_bg: QColor | None = None
         std_html = web.stdHtml
 
         def with_padding(body: str, *args: Any, **kwargs: Any) -> None:
@@ -122,6 +152,18 @@ class _View:
         scripts.insert(self.script)
         self.web.eval(js)
         return True
+
+    def set_native_amoled(self, on: bool) -> None:
+        page = self.web.page() if hasattr(self.web, "page") else None
+        if page is None or not hasattr(page, "setBackgroundColor"):
+            return
+        if on:
+            if self._saved_bg is None and hasattr(page, "backgroundColor"):
+                self._saved_bg = QColor(page.backgroundColor())
+            page.setBackgroundColor(QColor("#000000"))
+        elif self._saved_bg is not None:
+            page.setBackgroundColor(self._saved_bg)
+            self._saved_bg = None
 
 
 class _Spacer(QWidget):
@@ -205,9 +247,14 @@ class ScreenEdges(QObject):
         edge = prefs[advanced.DISPLAY_EDGE_MARGIN_KEY]
         # Keep the card template's own background and foreground intact.
         canvas = bars = ""
-        if prefs[advanced.DISPLAY_AMOLED_KEY]:
-            canvas = "html.night-mode { --canvas: #000; background-color: #000; }"
+        amoled = prefs[advanced.DISPLAY_AMOLED_KEY]
+        if amoled:
+            canvas = AMOLED_CANVAS_CSS
             bars = canvas + "html.night-mode body { background-color: #000; }"
+        amoled_native = amoled and _is_night_mode()
+        self.top.set_native_amoled(amoled_native)
+        self.main.set_native_amoled(amoled_native)
+        self.bottom.set_native_amoled(amoled_native)
         self.top.set(sides, bars, edge)
         self.main.set(sides, canvas, edge)
         height = advanced.ANSWER_HEIGHTS[prefs[advanced.DISPLAY_ANSWER_PRESET_KEY]]

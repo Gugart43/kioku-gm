@@ -102,3 +102,12 @@ def test_device_runner_targets_selected_package() -> None:
             check=True, capture_output=True, text=True,
         )
         assert result.stdout.strip() == app_id
+
+
+def test_android_workflow_hardening_and_auto_flavor() -> None:
+    with open(os.path.join(ROOT, ".github/workflows/android.yml"), encoding="utf8") as f:
+        wf = f.read()
+    assert "continue-on-error: true" not in wf
+    assert "needs: host-tests" in wf
+    assert 'default: "auto"' in wf
+    assert 'apk="$NAME-$KIOKU_VERSION-arm64.apk"' in wf

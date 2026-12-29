@@ -178,6 +178,7 @@ class WebView:
         self._host: QWidget | None = None
         self._scripts: list[tuple[str, int, bool]] = []
         self._zoom = 1.0
+        self._closed = False
         bridge.call("webview.create", id=self.id)
         _views[self.id] = self
 
@@ -359,10 +360,21 @@ class WebView:
             self._container.hide()
 
     def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
         _views.pop(self.id, None)
         self._callbacks.clear()
-        self._discard_container()
-        bridge.call("webview.destroy", id=self.id)
+        container = self._container
+        vid = self.id
+        if container is not None and not sip.isdeleted(container):
+            # Destroy the Android WebView only after Qt tears down the foreign
+            # window container so the surface is detached before WebView.destroy().
+            container.destroyed.connect(lambda _obj=None, i=vid: bridge.call("webview.destroy", id=i))
+            self._discard_container()
+        else:
+            self._discard_container()
+            bridge.call("webview.destroy", id=vid)
 
     # Events from KiokuBridge -------------------------------------------------
 

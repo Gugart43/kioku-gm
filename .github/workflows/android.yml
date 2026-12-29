@@ -39,10 +39,10 @@ on:
         required: false
         default: ""
       flavor:
-        description: "App to build (a57 is a separate debug app and requires an empty tag)"
+        description: "App to build (auto: a57 on the A57 branch, regular+rwkv elsewhere; a57 requires an empty tag)"
         type: choice
-        options: ["both", "regular", "rwkv", "a57"]
-        default: "both"
+        options: ["auto", "a57", "both", "regular", "rwkv"]
+        default: "auto"
   # release.yml: builds for the draft release of a tag
   workflow_call:
     inputs:
@@ -51,7 +51,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-${{ github.ref }}
@@ -64,8 +64,7 @@ jobs:
     name: Host tests (offscreen Qt)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # Non-blocking smoke job until verified green on runner (BF5-01)
-    continue-on-error: true
+    # Required gate before starting the Android NDK/APK build
     steps:
       - uses: actions/checkout@v4
 
@@ -95,6 +94,9 @@ jobs:
           bash shared/tests/run.sh -q
 
   apk:
+    needs: host-tests
+    permissions:
+      contents: write
     if: github.event_name != 'push' || github.ref != 'refs/heads/feat/openspec-a57-ux-ui' || contains(github.event.head_commit.message, '[a57-apk]')
     name: ${{ matrix.flavor == 'a57' && 'Kioku A57' || matrix.flavor == 'rwkv' && 'Kioku RWKV' || 'Kioku' }}
     runs-on: ubuntu-24.04
@@ -103,8 +105,8 @@ jobs:
       # each app builds on its own: one failing doesn't stop the other
       fail-fast: false
       matrix:
-        # both, unless one was chosen by hand
-        flavor: ${{ fromJSON(((github.event_name == 'push' && github.ref == 'refs/heads/feat/openspec-a57-ux-ui') || inputs.flavor == 'a57') && '["a57"]' || inputs.flavor == 'regular' && '["regular"]' || inputs.flavor == 'rwkv' && '["rwkv"]' || '["regular","rwkv"]') }}
+        # auto: a57 on the A57 branch, regular+rwkv elsewhere
+        flavor: ${{ fromJSON((inputs.flavor == 'a57' || (github.ref == 'refs/heads/feat/openspec-a57-ux-ui' && (github.event_name == 'push' || inputs.flavor == 'auto'))) && '["a57"]' || inputs.flavor == 'regular' && '["regular"]' || inputs.flavor == 'rwkv' && '["rwkv"]' || '["regular","rwkv"]') }}
     env:
       NDK_VERSION: "28.2.13676358"
       KIOKU_FLAVOR: ${{ matrix.flavor != 'regular' && matrix.flavor || '' }}
@@ -242,10 +244,13 @@ jobs:
 
       - name: Verify the A57 package before upload
         if: matrix.flavor == 'a57'
+        env:
+          KIOKU_VERSION: ${{ steps.version.outputs.version }}
         run: |
           cd dist
           sha256sum --check "$SUMS"
-          apk=$(find . -maxdepth 1 -name '*.apk' -print)
+          apk="$NAME-$KIOKU_VERSION-arm64.apk"
+          test -f "$apk"
           tools="$ANDROID_SDK_ROOT/build-tools/36.0.0"
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/a57-badging.txt"

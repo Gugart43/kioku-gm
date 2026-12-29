@@ -186,3 +186,36 @@ def test_live_display_preferences_and_keyboard(monkeypatch) -> None:
     assert "night-mode" not in mw.bottomWeb.scripts[-1]
     assert "min-height: 48px" in mw.bottomWeb.scripts[-1]
     assert edges.bottom.insets == {"bottom": 34}
+
+
+def test_amoled_sets_and_restores_native_background_in_night_mode(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from types import SimpleNamespace
+    from PyQt6.QtGui import QColor
+
+    from kioku import advanced, screenedges
+
+    class BgPage(Page):
+        def __init__(self) -> None:
+            super().__init__()
+            self._bg = QColor("#2c2c2c")
+
+        def backgroundColor(self) -> QColor:
+            return self._bg
+
+        def setBackgroundColor(self, color: QColor) -> None:
+            self._bg = QColor(color)
+
+    mw = Main()
+    for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+        w._page = BgPage()
+    mw.pm = SimpleNamespace(meta={advanced.DISPLAY_AMOLED_KEY: True})
+    night = {"on": True}
+    monkeypatch.setattr(screenedges, "_is_night_mode", lambda: night["on"])
+    edges = ScreenEdges(mw)
+    for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+        assert w.page().backgroundColor().name() == "#000000"
+    # Turning off night mode restores original native surface color
+    night["on"] = False
+    edges.update()
+    for w in (mw.toolbarWeb, mw.web, mw.bottomWeb):
+        assert w.page().backgroundColor().name() == "#2c2c2c"
