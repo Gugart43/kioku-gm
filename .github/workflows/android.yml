@@ -25,6 +25,7 @@
 # A57 uses only KIOKU_A57_* secrets. See docs/a57-signing.md.
 # An unconfigured non-release can use a temporary debug key.
 name: Android APK
+run-name: Android APK · ${{ github.ref_name }} · ${{ github.sha }}
 
 on:
   push:
@@ -262,6 +263,7 @@ jobs:
         with:
           name: ${{ env.NAME }}-${{ steps.version.outputs.version }}
           path: android/dist/
+          if-no-files-found: error
           compression-level: 0
 
       - name: Attach to the release
