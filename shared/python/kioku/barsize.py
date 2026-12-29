@@ -36,7 +36,8 @@ WATCH = r"""
     if (window.__kiokuBarSize || !window.ResizeObserver || !document.body) return;
     window.__kiokuBarSize = true;
     var root = document.documentElement, body = document.body;
-    var width = -1, tallest = 0, asked = 0;
+    var isTop = __IS_TOP__;
+    var width = -1, tallest = 0, asked = 0, settled = document.readyState === "complete";
     // what Anki measures: without the main view's height, which it gives the
     // top bar's page as a min-height
     function needed() {
@@ -56,7 +57,12 @@ WATCH = r"""
             tallest = asked = 0;
         }
         // contents as tall as the window (100vh) would grow with the bar
-        if (height <= tallest || asked >= 10) return;
+        if (asked >= 10) return;
+        var grew = height > tallest;
+        // top bar may shrink back down once settled (e.g. after font/width settle)
+        // with a 2px deadband; bottom bar stays monotonic so cards never jump.
+        var shrunk = isTop && settled && tallest > 0 && height < tallest - 2;
+        if (!grew && !shrunk) return;
         tallest = height;
         asked++;
         pycmd("__COMMAND__");
@@ -68,6 +74,10 @@ WATCH = r"""
     }
     watch();
     new MutationObserver(watch).observe(body, {childList: true});
+    window.addEventListener("load", function () { settled = true; check(); }, {once: true});
+    if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () { settled = true; check(); });
+    }
 })();
 """
 
@@ -78,7 +88,10 @@ def apply() -> None:
 
 
 def watch_js(bar: str) -> str:
-    return WATCH.replace("__COMMAND__", COMMAND + bar)
+    return (
+        WATCH.replace("__COMMAND__", COMMAND + bar)
+        .replace("__IS_TOP__", "true" if bar == "top" else "false")
+    )
 
 
 def _install() -> None:
@@ -101,6 +114,9 @@ def _on_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[
     # Anki hides the bottom bar by making it 1 px tall and measures it itself
     # when it comes back (Preferences › Hide bottom bar during review)
     if web is not None and not sip.isdeleted(web):
+        is_hidden = getattr(web, "isHidden", None)
+        if is_hidden is not None and is_hidden():
+            return (True, None)
         if web is not aqt.mw.bottomWeb or not getattr(web, "hidden", False):
             web.adjustHeightToFit()
     return (True, None)

@@ -17,6 +17,8 @@ from typing import Any
 import aqt
 from aqt import gui_hooks
 
+from . import screenedges
+
 COMMAND = "kioku:tap-card"
 
 # Only listens, so the card sees its touches as before
@@ -77,6 +79,7 @@ def _on_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[
             for bar in bars:
                 bar.hide_timer.stop()
                 bar.show()
+            screenedges.refresh()
         else:
             _hide()
     return (True, None)
@@ -91,3 +94,4 @@ def _hide() -> None:
     for bar in (mw.toolbarWeb, mw.bottomWeb):
         bar.hide_timer.stop()
         bar.hide_if_allowed()
+    screenedges.refresh()

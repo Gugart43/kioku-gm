@@ -33,28 +33,40 @@ STYLE_ID = "kioku-edges"
 SIDES = ("left", "right", "bottom")
 EVENTS = (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.Hide)
 
+_instance: ScreenEdges | None = None
+
 
 def apply() -> None:
-    gui_hooks.main_window_did_init.append(lambda: ScreenEdges(aqt.mw))
+    def _init() -> None:
+        global _instance
+        _instance = ScreenEdges(aqt.mw)
+
+    gui_hooks.main_window_did_init.append(_init)
 
 
-def padding_css(insets: dict[str, int]) -> str:
+def refresh() -> None:
+    """Coalesced update hook for modules that toggle top/bottom bars."""
+    if _instance is not None and not sip.isdeleted(_instance):
+        _instance._schedule()
+
+
+def padding_css(insets: dict[str, int], sides: tuple[str, ...] = SIDES) -> str:
     """Padding on <html>, which Anki's pages leave alone (the reviewer's
     bottom bar sets body padding to 0). The properties let a rotation change
     it without reloading the page."""
     rules = " ".join(
-        f"padding-{side}: var(--kioku-safe-{side}, {insets.get(side, 0)}px);" for side in SIDES
+        f"padding-{side}: var(--kioku-safe-{side}, {insets.get(side, 0)}px);" for side in sides
     )
     return f'<style id="{STYLE_ID}">html {{ {rules} }}</style>'
 
 
-def _update_js(insets: dict[str, int]) -> str:
+def _update_js(insets: dict[str, int], sides: tuple[str, ...] = SIDES) -> str:
     """Set the properties on the page shown now, and add the style to pages
     that weren't made with stdHtml (Anki's congrats page)."""
     props = "".join(
-        f"s.setProperty('--kioku-safe-{side}', '{insets.get(side, 0)}px');" for side in SIDES
+        f"s.setProperty('--kioku-safe-{side}', '{insets.get(side, 0)}px');" for side in sides
     )
-    css = padding_css(insets).replace(f'<style id="{STYLE_ID}">', "").replace("</style>", "")
+    css = padding_css(insets, sides).replace(f'<style id="{STYLE_ID}">', "").replace("</style>", "")
     return (
         "(function(){var s=document.documentElement.style;" + props +
         f"if(!document.getElementById('{STYLE_ID}')){{var e=document.createElement('style');"
@@ -75,10 +87,11 @@ class _View:
 
         def with_padding(body: str, *args: Any, **kwargs: Any) -> None:
             # stdHtml(body, css, js, head, context, ...)
+            css_tag = padding_css(self.insets, self.sides)
             if len(args) >= 3:
-                args = args[:2] + (args[2] + padding_css(self.insets),) + args[3:]
+                args = args[:2] + (args[2] + css_tag,) + args[3:]
             else:
-                kwargs["head"] = kwargs.get("head", "") + padding_css(self.insets)
+                kwargs["head"] = kwargs.get("head", "") + css_tag
             std_html(body, *args, **kwargs)
 
         web.stdHtml = with_padding
@@ -88,7 +101,7 @@ class _View:
         if insets == self.insets:
             return False
         self.insets = insets
-        js = _update_js(insets)
+        js = _update_js(insets, self.sides)
         scripts = self.web.page().scripts()
         if self.script is not None:
             scripts.remove(self.script)
@@ -163,7 +176,7 @@ class ScreenEdges(QObject):
             self.watching = True
             mw.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
             if hasattr(handle, "safeAreaMarginsChanged"):
-                handle.safeAreaMarginsChanged.connect(lambda _m: self.update())
+                handle.safeAreaMarginsChanged.connect(self._schedule)
         safe = handle.safeAreaMargins()
         bar = mw.bottomWeb
         # Anki "hides" the bar by shrinking it to 1 px (`hidden`)
@@ -173,7 +186,8 @@ class ScreenEdges(QObject):
         if keyboard:
             # the bar sits on the keyboard, which covers the gesture bar
             covered = False
-        mw.setContentsMargins(0, safe.top(), 0, keyboard or (0 if covered else safe.bottom()))
+        bottom = max(keyboard, 0 if covered else safe.bottom())
+        mw.setContentsMargins(0, safe.top(), 0, bottom)
         self._pad_menu_bar(safe.left(), safe.right())
         sides = {"left": safe.left(), "right": safe.right(), "bottom": safe.bottom()}
         self.top.set(sides)

@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -12,9 +13,14 @@ import android.system.Os;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.WindowInsets;
+import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
+
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import org.qtproject.qt.android.bindings.QtActivity;
 
@@ -80,6 +86,35 @@ public class KiokuActivity extends QtActivity {
             setIntent(linkIntent(getIntent()));
         }
         super.onCreate(savedInstanceState);
+        applyEdgeToEdge(getResources().getConfiguration());
+    }
+
+    private void applyEdgeToEdge(Configuration config) {
+        Window window = getWindow();
+        if (window == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowCompat.setDecorFitsSystemWindows(window, false);
+        }
+        View decor = window.getDecorView();
+        if (decor == null) {
+            return;
+        }
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
+        if (controller == null) {
+            return;
+        }
+        boolean night = config != null
+                && (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        controller.setAppearanceLightStatusBars(!night);
+        controller.setAppearanceLightNavigationBars(!night);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyEdgeToEdge(newConfig);
     }
 
     /**
@@ -264,7 +299,14 @@ public class KiokuActivity extends QtActivity {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             super.onWindowFocusChanged(hasFocus);
         } else if (hasFocus) {
-            getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
+            Window window = getWindow();
+            View decor = window != null ? window.getDecorView() : null;
+            WindowInsetsControllerCompat controller =
+                    (window != null && decor != null) ? WindowCompat.getInsetsController(window, decor) : null;
+            if (controller != null) {
+                controller.show(WindowInsetsCompat.Type.systemBars());
+                applyEdgeToEdge(getResources().getConfiguration());
+            }
         }
     }
 

@@ -140,3 +140,7 @@ def test_keyboard_keeps_the_bottom_bar_above_it(monkeypatch) -> None:  # type: i
     overlap["px"] = 0
     edges.update()
     assert margins(mw) == (0, 59, 0, 0) and edges.bottom.insets == {"bottom": 34}
+    # Transient IME animation frame smaller than gesture bar must not collapse below safe.bottom()
+    overlap["px"] = 12
+    edges.update()
+    assert margins(mw) == (0, 59, 0, 34) and edges.bottom.insets == {}
