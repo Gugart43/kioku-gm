@@ -426,7 +426,8 @@ def test_background_saved_and_applied(prefs, platform, monkeypatch) -> None:
     state = ["off"]
     monkeypatch.setattr(platform, "keep_running_in_background", calls.append, raising=False)
     monkeypatch.setattr(platform, "keep_running_in_background_status", lambda: state[0], raising=False)
-    group = advanced.AdvancedTab(prefs).background
+    tab = advanced.AdvancedTab(prefs)
+    group = tab.background
     assert group is not None and not group.enabled.isChecked()
     assert group.status.isHidden()
     prefs.answers.append(False)  # the warning declined
