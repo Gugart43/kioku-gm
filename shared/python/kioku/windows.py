@@ -1124,8 +1124,7 @@ _manager: WindowManager | None = None
 
 
 def _go_back() -> None:
-    """Close the topmost popup or window; on the main window, leave the app
-    running in the background like other Android apps."""
+    """Dismiss one layer or move one step toward the deck list."""
     import aqt
 
     w = (
@@ -1133,14 +1132,24 @@ def _go_back() -> None:
         or QApplication.activeModalWidget()
         or QApplication.activeWindow()
     )
-    if w is None or w is aqt.mw:
+    mw = aqt.mw
+    if w is not None and w is not mw:
+        _back(w)
+        return
+    if mw is None or sip.isdeleted(mw) or not mw.isVisible():
+        return
+    # A native WebView can temporarily leave Qt without an active window.
+    # Never background the task during startup, sync or a focus transition.
+    if mw.state == "review":
+        mw.moveToState("overview")
+    elif mw.state == "overview":
+        mw.moveToState("deckBrowser")
+    elif mw.state == "deckBrowser" and w is mw:
         import kioku_platform
 
         move_to_back = getattr(kioku_platform, "move_to_back", None)
         if move_to_back is not None:
             move_to_back()
-        return
-    _back(w)
 
 
 def _back(w: QWidget) -> None:
@@ -1217,5 +1226,9 @@ def install(app: QApplication) -> None:
     global _manager, _enter_key_filter
     _manager = WindowManager(app)
     if sys.platform == "android":
+        from kioku_platform import bridge
+
+        if _enter_key_filter is None:
+            bridge.listen("androidBack", lambda _event: _go_back())
         _enter_key_filter = EnterKeyFilter(app)
         app.installEventFilter(_enter_key_filter)

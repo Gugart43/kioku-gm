@@ -35,6 +35,19 @@ final class KiokuKeys {
     private static int toPageCode = -1;
     private static KiokuBridge.Page toPagePage;
 
+    /** Discard delayed key deliveries before destroying their target. */
+    static void forgetPage(KiokuBridge.Page page) {
+        if (pendingPage == page) {
+            pending = null;
+            pendingPage = null;
+            pendingReleased = false;
+        }
+        if (toPagePage == page) {
+            toPagePage = null;
+            toPageCode = -1;
+        }
+    }
+
     /** From KiokuActivity.dispatchKeyEvent, after the gamepad: true if taken. */
     static boolean onKey(KeyEvent e) {
         int action = e.getAction();

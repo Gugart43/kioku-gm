@@ -89,6 +89,9 @@ public class KiokuActivity extends QtActivity {
             setIntent(linkIntent(getIntent()));
         }
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 33) {
+            unregisterBack = registerBack();
+        }
         applyEdgeToEdge(getResources().getConfiguration());
     }
 
@@ -287,11 +290,39 @@ public class KiokuActivity extends QtActivity {
         f.delete();
     }
 
+    private Runnable unregisterBack;
+
+    @android.annotation.TargetApi(33)
+    private Runnable registerBack() {
+        android.window.OnBackInvokedDispatcher dispatcher = getOnBackInvokedDispatcher();
+        android.window.OnBackInvokedCallback callback = this::sendBack;
+        // Let the IME handle Back first. Only a committed gesture reaches us.
+        dispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+        return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+    }
+
+    private void sendBack() {
+        // Queue on Qt, never wait for Python on Android's UI thread.
+        KiokuBridge.event(KiokuBridge.obj("type", "androidBack"));
+    }
+
     // gamepads go to kioku.gamepad (KiokuGamepad), not to Qt or a web view;
     // a keyboard's keys in a page go to Qt's shortcuts first (KiokuKeys)
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        return KiokuGamepad.onKey(event) || KiokuKeys.onKey(event) || super.dispatchKeyEvent(event);
+        if (KiokuGamepad.onKey(event)) {
+            return true;
+        }
+        // Older systems and physical keys. Consume both halves so Qt cannot
+        // navigate again on release, even when a WebView has focus.
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                sendBack();
+            }
+            return true;
+        }
+        return KiokuKeys.onKey(event) || super.dispatchKeyEvent(event);
     }
 
     /** A key for Qt, as if Qt's view had Android's focus (KiokuKeys). */
@@ -376,6 +407,10 @@ public class KiokuActivity extends QtActivity {
      */
     @Override
     protected void onDestroy() {
+        if (unregisterBack != null) {
+            unregisterBack.run();
+            unregisterBack = null;
+        }
         alive = false;
         if (!isFinishing() && !isChangingConfigurations() && !keepQtRunning()) {
             Log.w(TAG, "activity destroyed in the background: ending Kioku");

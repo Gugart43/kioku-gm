@@ -1371,7 +1371,7 @@ def t_review_keys():
     from aqt import dialogs
     from kioku_platform import bridge
 
-    SPACE, KEY_3, KEY_E, KEY_J = 62, 10, 33, 38
+    BACK, SPACE, KEY_3, KEY_E, KEY_J = 4, 62, 10, 33, 38
 
     def press(code: int) -> None:
         bridge.call("keys.test", code=code, down=True)
@@ -1440,6 +1440,10 @@ def t_review_keys():
         press(KEY_3)
         yield Until(lambda: mw.reviewer.card is not None and mw.reviewer.card.id != first
                     and mw.reviewer.state == "question", 10, "3 answering Good")
+        press(BACK)
+        yield Until(lambda: mw.state == "overview", 10, "Back leaving review")
+        press(BACK)
+        yield Until(lambda: mw.state == "deckBrowser", 10, "Back leaving overview")
     finally:
         for editor in editors():
             editor.close()

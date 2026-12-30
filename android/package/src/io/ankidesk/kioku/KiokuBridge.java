@@ -429,6 +429,7 @@ public class KiokuBridge {
             case "webview.destroy": {
                 Page p = pages.remove(a.getInt("id"));
                 if (p != null) {
+                    KiokuKeys.forgetPage(p);
                     p.view.destroy();
                 }
                 break;
@@ -1123,6 +1124,10 @@ public class KiokuBridge {
         }
 
         private void documentReady() {
+            // The JS thread may have posted this just before webview.destroy.
+            if (pages.get(id) != this) {
+                return;
+            }
             for (String s : mainEnd) {
                 view.evaluateJavascript(s, null);
             }
