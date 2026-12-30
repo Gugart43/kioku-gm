@@ -12,6 +12,8 @@ import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.pdf.PdfRenderer;
 import android.graphics.pdf.content.PdfPageTextContent;
 import android.graphics.Insets;
@@ -495,13 +497,56 @@ public class KiokuBridge {
                     tts.stop();
                 }
                 break;
-            case "systemBars.appearance":
+            case "systemBars.appearance": {
+                boolean light = a.getBoolean("light");
+                systemBarsLight = light;
                 if (activity instanceof KiokuActivity) {
-                    ((KiokuActivity) activity).setSystemBarsLight(a.getBoolean("light"));
+                    ((KiokuActivity) activity).setSystemBarsLight(light);
+                }
+                for (Page p : pages.values()) {
+                    styleScrollbars(p.view, light);
                 }
                 break;
+            }
             default:
                 Log.w(TAG, "unknown call " + method);
+        }
+    }
+
+    private static volatile boolean systemBarsLight = true;
+
+    private static void styleScrollbars(WebView view, boolean light) {
+        view.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+        view.setScrollbarFadingEnabled(true);
+        view.setScrollBarFadeDuration(350);
+        view.setScrollBarDefaultDelayBeforeFade(500);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            float density = view.getResources().getDisplayMetrics().density;
+            int thickness = Math.max(2, Math.round(density * 3f));
+            int inset = Math.max(1, Math.round(density * 1.5f));
+            float radius = thickness / 2f;
+            int thumbColor = light ? 0x3344403C : 0x38EEF1F5;
+
+            GradientDrawable vThumb = new GradientDrawable();
+            vThumb.setShape(GradientDrawable.RECTANGLE);
+            vThumb.setCornerRadius(radius);
+            vThumb.setColor(thumbColor);
+            vThumb.setSize(thickness, thickness * 8);
+
+            GradientDrawable hThumb = new GradientDrawable();
+            hThumb.setShape(GradientDrawable.RECTANGLE);
+            hThumb.setCornerRadius(radius);
+            hThumb.setColor(thumbColor);
+            hThumb.setSize(thickness * 8, thickness);
+
+            GradientDrawable emptyTrack = new GradientDrawable();
+            emptyTrack.setColor(Color.TRANSPARENT);
+
+            view.setScrollBarSize(thickness + inset * 2);
+            view.setVerticalScrollbarThumbDrawable(new InsetDrawable(vThumb, inset, inset, inset, inset));
+            view.setVerticalScrollbarTrackDrawable(emptyTrack);
+            view.setHorizontalScrollbarThumbDrawable(new InsetDrawable(hThumb, inset, inset, inset, inset));
+            view.setHorizontalScrollbarTrackDrawable(emptyTrack);
         }
     }
 
@@ -994,10 +1039,7 @@ public class KiokuBridge {
         Page(int id) {
             this.id = id;
             view = new WebView(activity);
-            view.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
-            view.setScrollbarFadingEnabled(true);
-            view.setScrollBarFadeDuration(350);
-            view.setScrollBarDefaultDelayBeforeFade(600);
+            styleScrollbars(view, systemBarsLight);
             WebSettings s = view.getSettings();
             s.setJavaScriptEnabled(true);
             s.setDomStorageEnabled(true);

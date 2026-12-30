@@ -158,3 +158,6 @@ def test_android_system_bars_appearance_bridge_contract():
     assert 'bridge.call("systemBars.appearance", light=bool(light))' in platform_py
     assert "view.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);" in bridge_java
     assert "view.setScrollbarFadingEnabled(true);" in bridge_java
+    assert "setVerticalScrollbarThumbDrawable(" in bridge_java
+    assert "setHorizontalScrollbarThumbDrawable(" in bridge_java
+    assert "styleScrollbars(p.view, light);" in bridge_java

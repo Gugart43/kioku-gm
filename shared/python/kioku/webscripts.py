@@ -432,6 +432,20 @@ PHONE_CSS = "".join(_rule(r) for r in (
     " html { --kioku-sb-thumb: #1c1917 !important; }"
     " html.night-mode { --kioku-sb-thumb: #ffffff !important; }"
     "}",
+    # On touch WebViews (Android Chromium), standard scrollbar-width: thin falls back to
+    # Chromium's opaque dark overlay scrollbar; reset it on coarse pointers so the slim
+    # 3px translucent WebKit thumb takes effect on internal scroll containers.
+    "@media (pointer: coarse) {"
+    " html, body, body * { scrollbar-width: auto; scrollbar-color: auto; }"
+    " body:not(.isMac)::-webkit-scrollbar, body:not(.isMac) *::-webkit-scrollbar"
+    " { width: 3px; height: 3px; background: transparent; }"
+    " body:not(.isMac)::-webkit-scrollbar-track, body:not(.isMac) *::-webkit-scrollbar-track"
+    " { background: transparent; }"
+    " body:not(.isMac)::-webkit-scrollbar-corner, body:not(.isMac) *::-webkit-scrollbar-corner"
+    " { background: transparent; }"
+    " body:not(.isMac)::-webkit-scrollbar-thumb, body:not(.isMac) *::-webkit-scrollbar-thumb"
+    " { background: var(--kioku-sb-thumb); border-radius: 999px; min-height: 28px; min-width: 28px; }"
+    "}",
     "@supports not (scrollbar-color: auto) {"
     " html, body, body * { scrollbar-width: auto; }"
     " body:not(.isMac)::-webkit-scrollbar, body:not(.isMac) *::-webkit-scrollbar"
@@ -443,6 +457,12 @@ PHONE_CSS = "".join(_rule(r) for r in (
     " body:not(.isMac)::-webkit-scrollbar-thumb, body:not(.isMac) *::-webkit-scrollbar-thumb"
     " { background: var(--kioku-sb-thumb); border-radius: 999px; min-height: 32px; min-width: 32px; }"
     "}",
+    # Subtle native glass blur on modal <dialog> backdrops (e.g. AnkiMBR zoom lightbox)
+    "dialog::backdrop { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }",
+    "#studiedToday { display: inline-flex; align-items: center; justify-content: center;"
+    " margin: 12px auto 4px; padding: 6px 14px; border-radius: 999px; font-size: 12px;"
+    " color: var(--fg-subtle); background: var(--canvas-glass); border: 1px solid var(--border-subtle);"
+    " backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }",
     # add-on columns (Mature/Young, progress bars) made the deck list wider
     # than a phone, and the whole page panned sideways: the list scrolls
     # sideways inside its own box instead. It is the containing block of
@@ -452,14 +472,20 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "$deck_table { display: block; position: relative; width: fit-content; max-width: 100%; box-sizing: border-box; overflow-x: auto; margin: 0 auto; }",
     "$deck_html { overflow-x: hidden; overflow-x: clip; }",
     "@media (max-width: 600px) {",
-    "  $deck_table { padding: 0.5rem 0.625rem; max-width: 100%;"
+    "  $deck_table { width: 100%; padding: 0.5rem 0.625rem 0.75rem; max-width: 100%;"
     " border-radius: var(--border-radius-medium, 14px);"
     " box-shadow: var(--kioku-deck-shadow, 0 2px 8px rgba(0, 0, 0, 0.08)); }",
-    "  $deck_table .decktd { min-width: 6em; max-width: calc(100vw - 13em); }",
-    "  $deck_table .count { min-width: 2em; font-variant-numeric: tabular-nums; }",
+    "  $deck_table th { font-size: 11px; font-weight: 600; letter-spacing: 0.03em;"
+    " text-transform: uppercase; color: var(--fg-subtle); padding-bottom: 8px; }",
+    "  $deck_table .decktd { min-width: 5em; max-width: calc(100vw - 13.5em); text-overflow: ellipsis; }",
+    "  $deck_table .count { min-width: 1.75em; font-variant-numeric: tabular-nums; }",
+    "  $deck_table .new-count, $deck_table .learn-count, $deck_table .review-count {"
+    " font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }",
+    "  $deck_table .zero-count { font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums; }",
+    "  $deck_table .optscol { width: 1.5em; }",
     "  $deck_table td, $deck_table th { padding-left: 4px !important; padding-right: 4px !important; }",
     "  $deck_table td:last-child, $deck_table th:last-child { padding-right: 8px !important; }",
-    "  $deck_body { margin-left: 0.5em; margin-right: 0.5em; }",
+    "  $deck_body { margin: 0.75rem 0.625rem 1rem; }",
     f"  $other_table {{ {WIDE_TABLE} }}",
     # the top bar's links (Decks, Add, Browse, Stats, Sync) didn't wrap and
     # sat in the middle third of a grid: long labels (Russian: Синхронизация)
@@ -572,7 +598,7 @@ PHONE_CSS = "".join(_rule(r) for r in (
     " display: flex; flex-wrap: nowrap; justify-content: center; align-items: stretch;"
     " gap: 8px; width: 100%; padding: 0; box-sizing: border-box; }",
     "  #outer > #header button {"
-    " flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 1.2; white-space: normal;"
+    " flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 500; line-height: 1.2; white-space: normal;"
     " min-height: 48px; box-sizing: border-box; padding: 8px 10px; margin: 0; }",
     "  .header > .toolbar .hitem { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }",
     "  #ansbut, [data-ease] { min-height: 48px; box-sizing: border-box; }",
