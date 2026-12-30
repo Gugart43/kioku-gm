@@ -458,11 +458,14 @@ PHONE_CSS = "".join(_rule(r) for r in (
     " { background: var(--kioku-sb-thumb); border-radius: 999px; min-height: 32px; min-width: 32px; }"
     "}",
     # Subtle native glass blur on modal <dialog> backdrops (e.g. AnkiMBR zoom lightbox)
-    "dialog::backdrop { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }",
+    "dialog::backdrop { background: rgba(28, 25, 23, 0.30); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }",
+    "html.night-mode dialog::backdrop { background: rgba(0, 0, 0, 0.56); }",
     "#studiedToday { display: inline-flex; align-items: center; justify-content: center;"
     " margin: 12px auto 4px; padding: 6px 14px; border-radius: 999px; font-size: 12px;"
     " color: var(--fg-subtle); background: var(--canvas-glass); border: 1px solid var(--border-subtle);"
-    " backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }",
+    " box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 8px rgba(0, 0, 0, 0.05);"
+    " backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }",
+    "html.night-mode #studiedToday { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.45); }",
     # add-on columns (Mature/Young, progress bars) made the deck list wider
     # than a phone, and the whole page panned sideways: the list scrolls
     # sideways inside its own box instead. It is the containing block of
@@ -474,7 +477,8 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "@media (max-width: 600px) {",
     "  $deck_table { width: 100%; padding: 0.5rem 0.625rem 0.75rem; max-width: 100%;"
     " border-radius: var(--border-radius-medium, 14px);"
-    " box-shadow: var(--kioku-deck-shadow, 0 2px 8px rgba(0, 0, 0, 0.08)); }",
+    " box-shadow: var(--kioku-deck-shadow, 0 4px 16px rgba(0, 0, 0, 0.07));"
+    " backdrop-filter: blur(12px) saturate(1.06); -webkit-backdrop-filter: blur(12px) saturate(1.06); }",
     "  $deck_table th { font-size: 11px; font-weight: 600; letter-spacing: 0.03em;"
     " text-transform: uppercase; color: var(--fg-subtle); padding-bottom: 8px; }",
     "  $deck_table .decktd { min-width: 5em; max-width: calc(100vw - 13.5em); text-overflow: ellipsis; }",
@@ -501,7 +505,8 @@ PHONE_CSS = "".join(_rule(r) for r in (
     # add-on pop-ups made with tippy.js (AMBOSS: 480-550px wide) ran off the
     # screen, which doesn't scroll sideways
     "  .tippy-popper { max-width: calc(100vw - 16px) !important; }",
-    "  .tippy-popper .tippy-tooltip { min-width: 0 !important; max-width: calc(100vw - 16px) !important; }",
+    "  .tippy-popper .tippy-tooltip { min-width: 0 !important; max-width: calc(100vw - 16px) !important;"
+    " backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }",
     "  .tippy-popper img { max-width: 100%; height: auto; }",
     "  .editor-toolbar, .editing-area .toolbar { flex-wrap: wrap; max-width: 100%; overflow-x: auto; }",
     "}",
@@ -524,8 +529,9 @@ PHONE_CSS = "".join(_rule(r) for r in (
     "}",
     # Tonal semantic answer buttons & clear review-interval hierarchy (Light + Night/AMOLED)
     "#middle #ansbut, #middle button[data-ease] {"
-    " border-radius: 12px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2;"
-    " border: 1px solid transparent; transition: transform 80ms ease, filter 80ms ease; }",
+    " border-radius: 13px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2;"
+    " border: 1px solid transparent; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);"
+    " transition: transform 80ms ease, filter 80ms ease; }",
     "#middle #ansbut:active, #middle button[data-ease]:active { transform: scale(0.97); filter: brightness(0.95); }",
     "html.night-mode #middle #ansbut:active, html.night-mode #middle button[data-ease]:active { filter: brightness(1.15); }",
     # Stage-1 answer tap confirmation (zero layout/geometry change to keep barsize invariants intact)
@@ -599,7 +605,10 @@ PHONE_CSS = "".join(_rule(r) for r in (
     " gap: 8px; width: 100%; padding: 0; box-sizing: border-box; }",
     "  #outer > #header button {"
     " flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 500; line-height: 1.2; white-space: normal;"
-    " min-height: 48px; box-sizing: border-box; padding: 8px 10px; margin: 0; }",
+    " min-height: 48px; box-sizing: border-box; padding: 8px 10px; margin: 0;"
+    " backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);"
+    " transition: transform 80ms ease, background-color 120ms ease, border-color 120ms ease; }",
+    "  #outer > #header button:active { transform: scale(0.98); }",
     "  .header > .toolbar .hitem { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }",
     "  #ansbut, [data-ease] { min-height: 48px; box-sizing: border-box; }",
     "  #middle #ansbut { min-width: 240px; }",

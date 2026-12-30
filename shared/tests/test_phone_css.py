@@ -68,5 +68,6 @@ def test_modern_translucent_scrollbars_with_contrast_and_fallback() -> None:
     assert "@supports not (scrollbar-color: auto)" in css
     assert "body:not(.isMac)::-webkit-scrollbar" in css
     assert "width: 3px; height: 3px; background: transparent;" in css
-    assert "dialog::backdrop { backdrop-filter: blur(6px);" in css
+    assert "dialog::backdrop { background: rgba(28, 25, 23, 0.30); backdrop-filter: blur(10px);" in css
+    assert "backdrop-filter: blur(12px) saturate(1.06);" in css
     assert "font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums;" in css
