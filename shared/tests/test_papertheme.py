@@ -74,7 +74,7 @@ def test_paper_css_scopes_and_protects_medical_cards() -> None:
                 assert "html:not(.night-mode)" in part, part
     # Main canvas CSS must never force #qa, dialog, or img filters; the only
     # allowed body rule is the surgical light-mode body.card backdrop rule.
-    assert "filter:" not in papertheme.PAPER_CANVAS_CSS
+    assert not re.search(r"(?<![a-z-])filter\s*:", papertheme.PAPER_CANVAS_CSS)
     assert "#qa" not in papertheme.PAPER_CANVAS_CSS
     assert "dialog" not in papertheme.PAPER_CANVAS_CSS
     body_rules = [

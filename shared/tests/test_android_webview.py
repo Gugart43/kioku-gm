@@ -153,7 +153,7 @@ def test_android_system_bars_appearance_bridge_contract():
     assert "systemBarsLightOverride" in activity
     assert "controller.setAppearanceLightStatusBars(light);" in activity
     assert 'case "systemBars.appearance":' in bridge_java
-    assert "setSystemBarsLight(a.getBoolean(\"light\"))" in bridge_java
+    assert "setSystemBarsLight(light)" in bridge_java
     assert '"set_system_bars_light"' in platform_py
     assert 'bridge.call("systemBars.appearance", light=bool(light))' in platform_py
     assert "view.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);" in bridge_java
