@@ -806,6 +806,28 @@ def t_bottom_buttons():
     return f"{len(info['buttons'])} buttons, {info['buttons'][0][1]}px tall"
 
 
+def t_tap_feedback():
+    if sys.platform != "android":
+        raise Skip("Android WebView tap feedback")
+    mw.moveToState("deckBrowser")
+    yield Until(lambda: mw.state == "deckBrowser", 10, "deck list")
+    for web, selector in ((mw.toolbarWeb, ".hitem"), (mw.bottomWeb, "#outer > #header button")):
+        js = f"""(() => {{
+            const control = document.querySelector({json.dumps(selector)});
+            if (!control || !document.getElementById('kioku-tap-feedback')) return null;
+            const expected = matchMedia('(prefers-reduced-motion: no-preference)').matches
+                ? 'rgba(0, 0, 0, 0)' : 'rgba(128, 128, 128, 0.22)';
+            return getComputedStyle(control).webkitTapHighlightColor === expected;
+        }})()"""
+        for _ in range(20):
+            result = yield Js(web, js)
+            if result is not None:
+                break
+            yield 0.5
+        check(result is True, f"tap highlight on {selector} did not match the motion preference")
+    return "toolbar links and deck buttons use Android tap feedback"
+
+
 def t_browse():
     browser = aqt.dialogs.open("Browser", mw)
     yield Until(lambda: windows_of("Browser"), 15, "Browse window")
@@ -3037,6 +3059,7 @@ TESTS = [
     ("page-zoom", t_page_zoom),
     ("pinch-zoom", t_pinch_zoom),
     ("bottom-buttons", t_bottom_buttons),
+    ("tap-feedback", t_tap_feedback),
     ("browse", t_browse),
     ("browse-columns", t_browse_columns),
     ("browse-scroll", t_browse_scroll),
