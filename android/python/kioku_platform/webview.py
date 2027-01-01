@@ -31,6 +31,46 @@ _callback_ids = itertools.count(1)
 _views: "weakref.WeakValueDictionary[int, WebView]" = weakref.WeakValueDictionary()
 
 
+# Replace the WebView's tap tint on successful touches. Listening for click
+# lets the browser distinguish a tap from scrolling or a canceled gesture.
+TAP_FEEDBACK = r"""
+(function () {
+    if (window.top !== window || document.getElementById("kioku-tap-feedback")) return;
+    var style = document.createElement("style");
+    style.id = "kioku-tap-feedback";
+    style.textContent = "html { -webkit-tap-highlight-color: rgba(128, 128, 128, 0.22); }"
+        + "@media (prefers-reduced-motion: no-preference) {"
+        + " html { -webkit-tap-highlight-color: transparent; } }";
+    (document.head || document.documentElement).appendChild(style);
+
+    var motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+    var controls = "button, a[href], a[onclick], summary, [role=button], [role=link], "
+        + "input[type=button], input[type=submit], input[type=reset], input[type=image]";
+    var animations = new WeakMap();
+    window.addEventListener("click", function (e) {
+        // Older WebViews report click as a MouseEvent, even for touch input.
+        var touch = e.pointerType === "touch" || e.pointerType === "pen"
+            || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents);
+        if (!touch || !e.isTrusted || !motion.matches) return;
+
+        var control = e.composedPath().find(function (node) {
+            return node instanceof Element && node.matches(controls);
+        });
+        if (!control || control.matches(":disabled")
+                || control.closest('[aria-disabled="true"]')) return;
+
+        var previous = animations.get(control);
+        if (previous) previous.cancel();
+        var opacity = Number(getComputedStyle(control).opacity);
+        animations.set(control, control.animate(
+            [{opacity: opacity * 0.84}, {opacity: opacity}],
+            {duration: 140, easing: "ease-out"}
+        ));
+    }, true);
+})();
+"""
+
+
 def _route(event: dict) -> None:
     view = _views.get(event.get("id", 0))
     if view is not None:
@@ -186,6 +226,7 @@ class WebView:
 
     def set_user_scripts(self, scripts: list[tuple[str, int, bool]]) -> None:
         self._scripts = list(scripts)
+        scripts = [*scripts, (TAP_FEEDBACK, AT_DOCUMENT_END, True)]
         if self._zoom != 1.0:
             host_w = self._host_width()
             scripts = [*scripts, (zoom_js(self._zoom, host_w), AT_DOCUMENT_END, True)]

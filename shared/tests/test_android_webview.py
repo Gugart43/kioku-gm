@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import sys
 import types
@@ -120,9 +121,28 @@ def test_deleted_host_does_not_crash_zoom_or_scripts(android_view):
     native.release_view_handle.assert_called_once_with(101)
 
 
-def test_close_waits_for_container_destruction_before_webview_destroy(android_view):
-    import json
+def test_tap_feedback_stays_in_the_main_frame_when_zoom_changes(android_view):
+    module, native, view = android_view
+    view.set_user_scripts([("existing()", module.AT_DOCUMENT_END, False)])
+    view.set_zoom(1.3)
+    view.set_zoom(1.0)
 
+    script_calls = [
+        json.loads(args[1])["scripts"]
+        for args, _ in native.call.call_args_list
+        if args[0] == "webview.scripts"
+    ]
+    assert [len(scripts) for scripts in script_calls] == [2, 3, 2]
+    for scripts in script_calls:
+        assert scripts[0] == {"source": "existing()", "when": module.AT_DOCUMENT_END, "mainOnly": False}
+        assert scripts[1] == {
+            "source": module.TAP_FEEDBACK,
+            "when": module.AT_DOCUMENT_END,
+            "mainOnly": True,
+        }
+
+
+def test_close_waits_for_container_destruction_before_webview_destroy(android_view):
     _, native, view = android_view
     host = QWidget()
     view.attach(host)
